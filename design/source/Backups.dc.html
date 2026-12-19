@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Backups and project health</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111215}
+a{color:#F2A541}a:hover{color:#FFC277}
+</style>
+</helmet>
+<div style="min-height: 940px; background: #111215; color: #E6E7EA; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #25272D; background: #16171B">
+    <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #E6E7EA">
+      <span style="width: 26px; height: 26px; border-radius: 6px; background: #F2A541; display: flex; align-items: center; justify-content: center">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111215" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-6"></path></svg>
+      </span>
+      <span style="font-weight: 700; font-size: 15px">Shelf</span>
+    </a>
+    <nav aria-label="Sections" style="display: flex; gap: 4px">
+      <a href="Main.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Library</a>
+      <a href="#" style="padding: 7px 12px; border-radius: 6px; background: #23252B; color: #E6E7EA; text-decoration: none; font-weight: 500">Backups &amp; health</a>
+      <a href="Plugins.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Plugins</a>
+      <a href="Archive.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Archive</a>
+      <a href="Settings.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Settings</a>
+    </nav>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap; gap: 20px; padding: 20px; align-content: flex-start">
+
+    <section aria-labelledby="dest-h" style="flex: 1 1 380px; display: flex; flex-direction: column; gap: 14px">
+      <div style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <h2 id="dest-h" style="margin: 0; font-size: 15px; font-weight: 600">Backup destinations</h2>
+          
+        </div>
+        <div style="background: #1E2025; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <div style="display: flex; align-items: center; gap: 10px">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9CBD1" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"></rect><path d="M7 14h.01"></path></svg>
+              <span style="font-weight: 500">External SSD – "Studio T7"</span>
+            </div>
+            <span style="color: #7FD6A0; font-size: 12px">Connected</span>
+          </div>
+          <div style="height: 6px; background: #2C2F36; border-radius: 3px"><div style="width: 38%; height: 6px; background: #F2A541; border-radius: 3px"></div></div>
+          <div style="display: flex; justify-content: space-between; color: #9A9DA5; font-size: 12px"><span>382 GB of 1 TB used</span><span>Last run today 07:00</span></div>
+        </div>
+        <div style="background: #1E2025; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <div style="display: flex; align-items: center; gap: 10px">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9CBD1" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"></rect><rect x="3" y="13" width="18" height="7" rx="1.5"></rect></svg>
+              <span style="font-weight: 500">NAS – /volume1/music-backup</span>
+            </div>
+            <span style="color: #9A9DA5; font-size: 12px">Weekly · Sun 02:00</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; color: #9A9DA5; font-size: 12px"><span>Second copy, off-desk</span><span>Last run 8 Nov</span></div>
+        </div>
+        <div style="background: #1E2025; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <div style="display: flex; align-items: center; gap: 10px">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9CBD1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"></path></svg>
+              <span style="font-weight: 500">Cloud folder – ~/Cloud/Music Archive</span>
+            </div>
+            <span style="color: #9A9DA5; font-size: 12px">Archives only</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; color: #9A9DA5; font-size: 12px"><span>Any folder your cloud storage app syncs</span><span>Last used 18 Dec</span></div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+          <span style="color: #9A9DA5; font-size: 12px; margin-right: 4px">Add:</span>
+          <button type="button" style="height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid #2C2F36; background: #1A1C20; color: #C9CBD1; font: inherit; font-size: 12px">External drive</button>
+          <button type="button" style="height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid #2C2F36; background: #1A1C20; color: #C9CBD1; font: inherit; font-size: 12px">Network share</button>
+          <button type="button" style="height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid #2C2F36; background: #1A1C20; color: #C9CBD1; font: inherit; font-size: 12px">Cloud sync folder</button>
+        </div>
+      </div>
+
+      <div style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600">Backup rules</h2>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Back up when Live quits</span><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Daily at 07:00 (changed projects only)</span><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Also copy library samples into snapshots<br><span style="color: #9A9DA5; font-size: 12px">Off if your sample folders are already backed up or synced elsewhere</span></span><input type="checkbox" style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Keep snapshots</span><span style="font-family: 'JetBrains Mono', monospace; color: #C9CBD1">daily 30 · weekly 26 · forever</span></label>
+        <p style="margin: 0; color: #9A9DA5; font-size: 12px; line-height: 1.5">Identical files are stored once, so 40 snapshots of a project cost little more than one.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="snap-h" style="flex: 1 1 420px; background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h2 id="snap-h" style="margin: 0; font-size: 15px; font-weight: 600">Snapshots · Night Bus Home</h2>
+        <span style="color: #F2C46B; font-size: 12px">Changed since last backup: v4.als, 2 new audio files</span>
+      </div>
+      <button type="button" style="height: 36px; border-radius: 8px; border: 0; background: #F2A541; color: #111215; font: inherit; font-weight: 600">Back up this project now</button>
+      <div style="display: flex; flex-direction: column">
+        <sc-for list="{{snaps}}" as="s" hint-placeholder-count="7">
+          <div style="display: flex; gap: 14px; align-items: stretch">
+            <div style="display: flex; flex-direction: column; align-items: center; width: 12px">
+              <div style="width: 10px; height: 10px; border-radius: 999px; margin-top: 16px; background: {{s.dot}}"></div>
+              <div style="flex: 1; width: 2px; background: #2C2F36"></div>
+            </div>
+            <div style="flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #1E2025">
+              <div style="display: flex; flex-direction: column; gap: 2px">
+                <span style="font-weight: 500">{{s.when}}</span>
+                <span style="color: #9A9DA5; font-size: 12px">{{s.what}}</span>
+              </div>
+              <button type="button" style="height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-size: 12px">Restore…</button>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+      <p style="margin: 0; color: #9A9DA5; font-size: 12px; line-height: 1.5">Restore always makes a copy next to the original (e.g. "Night Bus Home (restored 2 Nov)"), so nothing is overwritten.</p>
+    </section>
+
+    <section aria-labelledby="health-h" style="flex: 1 1 380px; background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+      <h2 id="health-h" style="margin: 0; font-size: 15px; font-weight: 600">Project health</h2>
+      <sc-for list="{{issues}}" as="i" hint-placeholder-count="5">
+        <div style="background: #1E2025; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
+            <span style="font-weight: 600; color: {{i.fg}}">{{i.title}}</span>
+            <span style="font-family: 'JetBrains Mono', monospace; color: {{i.fg}}">{{i.count}}</span>
+          </div>
+          <span style="color: #C9CBD1; font-size: 12px; line-height: 1.5">{{i.detail}}</span>
+          <button type="button" style="align-self: flex-start; background: transparent; border: 0; padding: 0; color: #F2A541; font: inherit; font-size: 12px">{{i.action}}</button>
+        </div>
+      </sc-for>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const snaps = [
+      ['Today 07:00', 'v4.als · 412 files · +38 MB new', '#F2A541'],
+      ['Yesterday 23:14', 'On Live quit · +3 MB', '#6A6D75'],
+      ['8 Nov 07:00', 'Added mix v3 bounce · +61 MB', '#6A6D75'],
+      ['5 Nov 07:00', 'v3.als saved · +12 MB', '#6A6D75'],
+      ['2 Nov 19:40', 'On Live quit · +1 MB', '#6A6D75'],
+      ['27 Oct 07:00', 'Weekly keep · v2.als', '#6A6D75'],
+      ['14 Oct 07:00', 'First backup · 1.9 GB', '#6A6D75']
+    ].map((s) => ({ when: s[0], what: s[1], dot: s[2] }));
+    const issues = [
+      ['Missing samples', '3', '#FF8A65', 'untitled jam 14 Oct can’t find 3 files (e.g. "vox chop 2.wav"). Open the set in Live to locate them.', 'Show which clips'],
+      ['Ready to archive', '7', '#7CC0F5', '7 finished projects haven’t been collected and archived yet.', 'Start archiving'],
+      ['Missing plugins', '2', '#FF8A65', 'RC-20 Retro Color (Night Bus Home) and Ozone 9 (Lowlands) aren’t installed on this Mac.', 'Show which projects'],
+      ['Duplicate samples', '4.2 GB', '#F2C46B', 'The same 318 files are copied across 27 project folders.', 'Review duplicates'],
+      ['No bounce yet', '41', '#9A9DA5', '41 projects have no exported audio, so they can’t be previewed.', 'Show projects']
+    ].map((x) => ({ title: x[0], count: x[1], fg: x[2], detail: x[3], action: x[4] }));
+    return { snaps, issues };
+  }
+}
+</script>
+</body>
+</html>

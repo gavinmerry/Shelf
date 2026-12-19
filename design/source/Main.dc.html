@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project library</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111215}
+a{color:#F2A541}a:hover{color:#FFC277}
+</style>
+</helmet>
+<div style="min-height: 940px; background: #111215; color: #E6E7EA; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #25272D; background: #16171B">
+    <div style="display: flex; align-items: center; gap: 10px; margin-right: 12px">
+      <div style="width: 26px; height: 26px; border-radius: 6px; background: {{accent}}; display: flex; align-items: center; justify-content: center">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111215" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-6"></path></svg>
+      </div>
+      <span style="font-weight: 700; font-size: 15px; letter-spacing: -0.01em">Shelf</span>
+    </div>
+    <nav aria-label="Sections" style="display: flex; gap: 4px">
+      <a href="#" style="padding: 7px 12px; border-radius: 6px; background: #23252B; color: #E6E7EA; text-decoration: none; font-weight: 500">Library</a>
+      <a href="Backups.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Backups &amp; health</a>
+      <a href="Plugins.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Plugins</a>
+      <a href="Archive.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Archive</a>
+      <a href="Settings.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Settings</a>
+    </nav>
+    <label style="flex: 1 1 320px; max-width: 520px; display: flex; align-items: center; gap: 8px; background: #1E2025; border: 1px solid #2C2F36; border-radius: 8px; padding: 0 12px; height: 36px">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9A9DA5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Search projects</span>
+      <input type="search" placeholder="Search projects, plugins, samples, notes…" style="flex: 1; background: transparent; border: 0; color: #E6E7EA; font: inherit; outline: none">
+    </label>
+    <div style="display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap">
+      <button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-weight: 500; display: flex; align-items: center; gap: 8px">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"></path></svg>
+        Rescan
+      </button>
+      <button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 0; background: {{accent}}; color: #111215; font: inherit; font-weight: 600; display: flex; align-items: center; gap: 8px">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>
+        Back up 4 changed
+      </button>
+    </div>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+
+    <nav aria-label="Library sections" style="flex: 1 1 200px; max-width: 230px; border-right: 1px solid #25272D; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; background: #141519">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9DA5; padding: 0 10px 6px">Library</div>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; background: #23252B; color: #E6E7EA; text-decoration: none; font-weight: 500"><span>All projects</span><span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace">148</span></a>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>Ideas</span><span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace">71</span></a>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>In progress</span><span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace">23</span></a>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>Mixing</span><span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace">6</span></a>
+        <a href="#" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>Finished</span><span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace">19</span></a>
+        <a href="Archive.dc.html" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>Archived</span><span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace">29</span></a>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9DA5; padding: 0 10px 6px">Needs attention</div>
+        <a href="Backups.dc.html" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>Missing samples</span><span style="color: #FF8A65; font-family: 'JetBrains Mono', monospace">3</span></a>
+        <a href="Backups.dc.html" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>Missing plugins</span><span style="color: #FF8A65; font-family: 'JetBrains Mono', monospace">2</span></a>
+        <a href="Backups.dc.html" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>Changed since backup</span><span style="color: #F2C46B; font-family: 'JetBrains Mono', monospace">4</span></a>
+        <a href="Archive.dc.html" style="display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none"><span>Ready to archive</span><span style="color: #7CC0F5; font-family: 'JetBrains Mono', monospace">7</span></a>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9DA5; padding: 0 10px">Tags</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px">
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#techno</span>
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#ambient</span>
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#vocal</span>
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#collab</span>
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#ep-2027</span>
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#jam</span>
+        </div>
+      </div>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 20px; border-bottom: 1px solid #25272D">
+        <h1 style="margin: 0 12px 0 0; font-size: 18px; font-weight: 600">All projects</h1>
+        <button type="button" style="height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #2C2F36; background: #1A1C20; color: #C9CBD1; font: inherit; font-size: 12px">Key: any</button>
+        <button type="button" style="height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #2C2F36; background: #1A1C20; color: #C9CBD1; font: inherit; font-size: 12px">BPM: 120–130</button>
+        <button type="button" style="height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #2C2F36; background: #1A1C20; color: #C9CBD1; font: inherit; font-size: 12px">Has bounce</button>
+        <button type="button" style="height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid #2C2F36; background: #1A1C20; color: #C9CBD1; font: inherit; font-size: 12px">Uses plugin…</button>
+        <span style="margin-left: auto; color: #9A9DA5; font-size: 12px">Sorted by last modified</span>
+      </div>
+      <div role="alert" style="margin: 14px 20px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: #3A1F18; border: 1px solid #6B3426">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF8A65" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+        <div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-weight: 600; color: #FFB199">3 samples are missing in “untitled jam 14 Oct”</span>
+          <span style="color: #E6C2B6; font-size: 12px">vox chop 2.wav and 2 others can’t be found. Live will open the set with those clips silent. Open it in Live to locate them.</span>
+        </div>
+        <button type="button" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 0; background: #FF8A65; color: #111215; font: inherit; font-size: 12px; font-weight: 600">Open in Live</button>
+        <a href="Project.dc.html" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid #6B3426; color: #FFB199; font-size: 12px; font-weight: 500; text-decoration: none; display: flex; align-items: center">See which clips</a>
+        <button type="button" aria-label="Dismiss until next scan" style="width: 32px; height: 32px; border-radius: 6px; border: 0; background: transparent; color: #E6C2B6; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <div style="overflow-x: auto">
+        <div style="min-width: 760px">
+          <div style="display: grid; grid-template-columns: 44px minmax(180px, 2.4fr) 110px 70px 80px 70px 130px 120px; gap: 0; padding: 10px 20px; color: #9A9DA5; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 1px solid #25272D">
+            <span></span><span>Project</span><span>Status</span><span>BPM</span><span>Key</span><span>Length</span><span>Samples</span><span>Backup</span>
+          </div>
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="10">
+            <div style="display: grid; grid-template-columns: 44px minmax(180px, 2.4fr) 110px 70px 80px 70px 130px 120px; align-items: center; padding: 0 20px; height: 52px; border-bottom: 1px solid #1E2025; background: {{r.rowBg}}">
+              <button type="button" aria-label="Play bounce of {{r.name}}" style="width: 30px; height: 30px; border-radius: 999px; border: 1px solid #34373F; background: {{r.playBg}}; color: {{r.playFg}}; display: flex; align-items: center; justify-content: center; padding: 0">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"></path></svg>
+              </button>
+              <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                <a href="Project.dc.html" style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #E6E7EA; text-decoration: none">{{r.name}}</a>
+                <span style="color: #9A9DA5; font-size: 12px">{{r.meta}}</span>
+              </div>
+              <span><span style="padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; background: {{r.statusBg}}; color: {{r.statusFg}}">{{r.status}}</span></span>
+              <span style="font-family: 'JetBrains Mono', monospace">{{r.bpm}}</span>
+              <span style="font-family: 'JetBrains Mono', monospace">{{r.key}}</span>
+              <span style="font-family: 'JetBrains Mono', monospace; color: #C9CBD1">{{r.len}}</span>
+              <span style="color: {{r.sampleFg}}; font-size: 12px">{{r.samples}}</span>
+              <span style="color: {{r.backupFg}}; font-size: 12px">{{r.backup}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </main>
+
+    <aside aria-label="Selected project" style="flex: 1 1 340px; max-width: 400px; border-left: 1px solid #25272D; background: #16171B; padding: 20px; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <span style="padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #2B2414; color: #F2C46B">Mixing</span>
+          <span style="color: #F2A541; letter-spacing: 2px" aria-label="Rated 4 out of 5">★★★★<span style="color: #4A4D55">★</span></span>
+        </div>
+        <h2 style="margin: 0; font-size: 20px; font-weight: 600">Night Bus Home</h2>
+        <span style="color: #9A9DA5; font-size: 12px; font-family: 'JetBrains Mono', monospace">~/Music/Projects/Night Bus Home Project</span>
+        <a href="Project.dc.html" style="font-size: 12px; font-weight: 500; text-decoration: none">Open project page →</a>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <button type="button" style="flex: 1; height: 36px; border-radius: 8px; border: 0; background: {{accent}}; color: #111215; font: inherit; font-weight: 600">Open in Live</button>
+        <button type="button" style="flex: 1; height: 36px; border-radius: 8px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-weight: 500">Show in Finder</button>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+        <div style="background: #1E2025; border-radius: 8px; padding: 10px"><div style="color: #9A9DA5; font-size: 11px">BPM</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 16px; margin-top: 4px">124</div></div>
+        <div style="background: #1E2025; border-radius: 8px; padding: 10px"><div style="color: #9A9DA5; font-size: 11px">Key</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 16px; margin-top: 4px">F♯m</div></div>
+        <div style="background: #1E2025; border-radius: 8px; padding: 10px"><div style="color: #9A9DA5; font-size: 11px">Length</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 16px; margin-top: 4px">6:12</div></div>
+        <div style="background: #1E2025; border-radius: 8px; padding: 10px"><div style="color: #9A9DA5; font-size: 11px">Tracks</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 16px; margin-top: 4px">27</div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9DA5">Bounces</div>
+        <div style="display: flex; align-items: center; justify-content: space-between; background: #1E2025; border-radius: 8px; padding: 10px 12px; border: 1px solid {{accent}}">
+          <span>Night Bus Home – mix v4.wav</span><span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace; font-size: 12px">−9.8 LUFS</span>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; background: #1E2025; border-radius: 8px; padding: 10px 12px">
+          <span>Night Bus Home – mix v3.wav</span><span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace; font-size: 12px">−11.2 LUFS</span>
+        </div>
+        <button type="button" style="align-self: flex-start; background: transparent; border: 0; color: #F2A541; font: inherit; font-size: 12px; padding: 0">A/B compare v3 ↔ v4</button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9DA5">Set versions</div>
+        <div style="display: flex; justify-content: space-between"><span>Night Bus Home v4.als</span><span style="color: #9A9DA5; font-size: 12px">Today 08:41</span></div>
+        <div style="display: flex; justify-content: space-between"><span style="color: #C9CBD1">Night Bus Home v3.als</span><span style="color: #9A9DA5; font-size: 12px">2 Nov</span></div>
+        <div style="display: flex; justify-content: space-between"><span style="color: #C9CBD1">+ 14 Live auto-backups</span><span style="color: #9A9DA5; font-size: 12px">Backup folder</span></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9DA5">Plugins (9)</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px">Serum</span>
+          <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px">Pro-Q 3</span>
+          <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px">Valhalla VintageVerb</span>
+          <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px">Decapitator</span>
+          <span style="padding: 3px 9px; border-radius: 6px; background: #3A1F18; color: #FF8A65; font-size: 12px">RC-20 · not installed</span>
+          <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px; color: #9A9DA5">+4 Live devices</span>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <label for="notes" style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9DA5">Notes</label>
+        <textarea id="notes" rows="3" style="background: #1E2025; border: 1px solid #2C2F36; border-radius: 8px; color: #E6E7EA; font: inherit; padding: 10px; resize: vertical">Kick too boomy at 1:40 drop. Try sidechain on the pad. Send to Sam for vocals?</textarea>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#techno</span>
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#ep-2027</span>
+          <span style="padding: 3px 9px; border-radius: 999px; border: 1px dashed #3A3D45; color: #9A9DA5; font-size: 12px">+ tag</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer aria-label="Player" style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid #25272D; background: #16171B">
+    <button type="button" aria-label="Pause" style="width: 40px; height: 40px; border-radius: 999px; border: 0; background: {{accent}}; color: #111215; display: flex; align-items: center; justify-content: center; padding: 0">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+    </button>
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 170px">
+      <span style="font-weight: 500">Night Bus Home – mix v4</span>
+      <span style="color: #9A9DA5; font-family: 'JetBrains Mono', monospace; font-size: 12px">2:14 / 6:12</span>
+    </div>
+    <div aria-hidden="true" style="flex: 1 1 360px; height: 44px; display: flex; align-items: center; gap: 2px">
+      <sc-for list="{{wave}}" as="w" hint-placeholder-count="120">
+        <div style="flex: 1; height: {{w.h}}; background: {{w.c}}; border-radius: 1px"></div>
+      </sc-for>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px">
+      <div style="display: flex; gap: 3px; align-items: flex-end; height: 40px" aria-label="Level meter, left and right channels" role="img">
+        <div style="width: 6px; height: 40px; background: #23252B; border-radius: 2px; display: flex; align-items: flex-end"><div style="width: 6px; height: 31px; border-radius: 2px; background: #6FCF97"></div></div>
+        <div style="width: 6px; height: 40px; background: #23252B; border-radius: 2px; display: flex; align-items: flex-end"><div style="width: 6px; height: 28px; border-radius: 2px; background: #6FCF97"></div></div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+        <div><div style="color: #9A9DA5; font-size: 11px">Integrated</div><div style="font-family: 'JetBrains Mono', monospace">−9.8 LUFS</div></div>
+        <div><div style="color: #9A9DA5; font-size: 11px">True peak</div><div style="font-family: 'JetBrains Mono', monospace">−0.6 dBTP</div></div>
+        <div><div style="color: #9A9DA5; font-size: 11px">Stereo corr.</div><div style="font-family: 'JetBrains Mono', monospace">+0.42</div></div>
+      </div>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#F2A541","options":["#F2A541","#5AA9F0","#6FCF97","#C792EA"]},"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#F2A541';
+    const st = {
+      'Idea': ['#1E2A36', '#7CC0F5'],
+      'In progress': ['#1F2B22', '#7FD6A0'],
+      'Mixing': ['#2B2414', '#F2C46B'],
+      'Finished': ['#26213A', '#C7B6FF'],
+      'Archived': ['#23252B', '#A4A7AF']
+    };
+    const data = [
+      ['Night Bus Home', 'v4 · 27 tracks · 9 plugins', 'Mixing', '124', 'F♯m', '6:12', 'All found', 'ok', 'Changed since backup', 'warn', true],
+      ['Glasshouse', 'v2 · 14 tracks · 5 plugins', 'In progress', '128', 'Am', '4:48', 'All found', 'ok', 'Today 07:00', 'ok', false],
+      ['Tidal Lock', 'v7 · 31 tracks · 11 plugins', 'Finished', '122', 'D♭', '7:03', 'All found', 'ok', 'Yesterday', 'ok', false],
+      ['untitled jam 14 Oct', 'v1 · 6 tracks · 1 plugin', 'Idea', '126', '—', '1:36', '3 missing', 'bad', 'Never', 'bad', false],
+      ['Concrete Bloom', 'v3 · 19 tracks · 7 plugins', 'In progress', '130', 'Gm', '5:20', 'All found', 'ok', 'Today 07:00', 'ok', false],
+      ['Slow Signal', 'v1 · 9 tracks · 3 plugins', 'Idea', '84', 'E♭', '2:10', 'All found', 'ok', 'Changed since backup', 'warn', false],
+      ['Harbour Lights (w/ Sam)', 'v5 · 22 tracks · 8 plugins', 'Mixing', '120', 'C', '5:55', 'All found', 'ok', 'Today 07:00', 'ok', false],
+      ['Subway Ghosts', 'v2 · 12 tracks · 4 plugins', 'Idea', '140', 'Bm', '3:02', 'All found', 'ok', '3 Nov', 'ok', false],
+      ['Lowlands', 'v9 · 35 tracks · 14 plugins', 'Finished', '118', 'A♭', '6:41', 'All found', 'ok', 'Ready to archive', 'info', false],
+      ['Old Radio', 'v1 · 4 tracks · 0 plugins', 'Archived', '100', '—', '0:58', 'In archive zip', 'ok', 'On NAS + cloud', 'ok', false]
+    ];
+    const tone = { ok: '#9A9DA5', warn: '#F2C46B', bad: '#FF8A65', info: '#7CC0F5' };
+    const rows = data.map((d) => ({
+      name: d[0], meta: d[1], status: d[2], statusBg: st[d[2]][0], statusFg: st[d[2]][1],
+      bpm: d[3], key: d[4], len: d[5], samples: d[6], sampleFg: tone[d[7]],
+      backup: d[8], backupFg: tone[d[9]],
+      rowBg: d[10] ? '#1C1E23' : 'transparent',
+      playBg: d[10] ? accent : 'transparent', playFg: d[10] ? '#111215' : '#C9CBD1'
+    }));
+    const wave = [];
+    let s = 7;
+    for (let i = 0; i < 120; i++) {
+      s = (s * 9301 + 49297) % 233280;
+      const r = s / 233280;
+      const env = 0.35 + 0.65 * Math.abs(Math.sin(i / 19));
+      const h = Math.round(8 + r * 30 * env);
+      wave.push({ h: h + 'px', c: i < 43 ? accent : '#3A3D45' });
+    }
+    return { accent, rows, wave };
+  }
+}
+</script>
+</body>
+</html>

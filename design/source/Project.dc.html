@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project – Night Bus Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111215}
+a{color:#F2A541}a:hover{color:#FFC277}
+</style>
+</helmet>
+<div style="min-height: 1200px; background: #111215; color: #E6E7EA; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #25272D; background: #16171B">
+    <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #E6E7EA">
+      <span style="width: 26px; height: 26px; border-radius: 6px; background: #F2A541; display: flex; align-items: center; justify-content: center">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111215" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-6"></path></svg>
+      </span>
+      <span style="font-weight: 700; font-size: 15px">Shelf</span>
+    </a>
+    <nav aria-label="Sections" style="display: flex; gap: 4px">
+      <a href="Main.dc.html" style="padding: 7px 12px; border-radius: 6px; background: #23252B; color: #E6E7EA; text-decoration: none; font-weight: 500">Library</a>
+      <a href="Backups.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Backups &amp; health</a>
+      <a href="Plugins.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Plugins</a>
+      <a href="Archive.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Archive</a>
+      <a href="Settings.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Settings</a>
+    </nav>
+  </header>
+
+  <div style="width: 100%; max-width: 1400px; margin: 0 auto; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 20px">
+
+    <div style="display: flex; align-items: center; gap: 8px; color: #9A9DA5; font-size: 12px">
+      <a href="Main.dc.html" style="text-decoration: none">← All projects</a><span>/</span><span>Mixing</span>
+    </div>
+
+    <section aria-labelledby="proj-h" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+          <span style="padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #2B2414; color: #F2C46B">Mixing</span>
+          <span style="color: #F2A541; letter-spacing: 2px" aria-label="Rated 4 out of 5">★★★★<span style="color: #4A4D55">★</span></span>
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#techno</span>
+          <span style="padding: 3px 9px; border-radius: 999px; background: #23252B; color: #C9CBD1; font-size: 12px">#ep-2027</span>
+          <span style="padding: 3px 9px; border-radius: 999px; border: 1px dashed #3A3D45; color: #9A9DA5; font-size: 12px">+ tag</span>
+        </div>
+        <h1 id="proj-h" style="margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.02em">Night Bus Home</h1>
+        <span style="color: #9A9DA5; font-size: 12px; font-family: 'JetBrains Mono', monospace">~/Music/Projects/Night Bus Home Project · Ableton Live 12.1 · last saved today 08:41</span>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button type="button" style="height: 38px; padding: 0 16px; border-radius: 8px; border: 0; background: #F2A541; color: #111215; font: inherit; font-weight: 600">Open v4 in Live</button>
+        <button type="button" style="height: 38px; padding: 0 16px; border-radius: 8px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-weight: 500">Show in Finder</button>
+        <button type="button" style="height: 38px; padding: 0 16px; border-radius: 8px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-weight: 500">Back up now</button>
+        <a href="Archive.dc.html" style="height: 38px; padding: 0 16px; border-radius: 8px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font-weight: 500; text-decoration: none; display: flex; align-items: center">Archive…</a>
+      </div>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px">
+      <sc-for list="{{stats}}" as="s" hint-placeholder-count="7">
+        <div style="background: #16171B; border: 1px solid #25272D; border-radius: 10px; padding: 12px 14px">
+          <div style="color: #9A9DA5; font-size: 11px">{{s.k}}</div>
+          <div style="font-family: 'JetBrains Mono', monospace; font-size: 18px; margin-top: 4px">{{s.v}}</div>
+          <div style="color: #9A9DA5; font-size: 11px; margin-top: 2px">{{s.sub}}</div>
+        </div>
+      </sc-for>
+    </div>
+
+    <section aria-labelledby="play-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+        <h2 id="play-h" style="margin: 0 10px 0 0; font-size: 15px; font-weight: 600">Bounces</h2>
+        <button type="button" style="height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #F2A541; background: #2B2414; color: #F2C46B; font: inherit; font-size: 12px; font-weight: 500">mix v4 · today</button>
+        <button type="button" style="height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #1E2025; color: #C9CBD1; font: inherit; font-size: 12px">mix v3 · 8 Nov</button>
+        <button type="button" style="height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #1E2025; color: #C9CBD1; font: inherit; font-size: 12px">rough v1 · 16 Oct</button>
+        <div style="margin-left: auto; display: flex; align-items: center; gap: 8px">
+          <span style="color: #9A9DA5; font-size: 12px">A/B with</span>
+          <button type="button" style="height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-size: 12px">mix v3 ▾</button>
+          <label style="display: flex; align-items: center; gap: 6px; color: #C9CBD1; font-size: 12px"><input type="checkbox" checked style="accent-color: #F2A541">Match loudness</label>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap">
+        <button type="button" aria-label="Pause" style="width: 52px; height: 52px; align-self: center; border-radius: 999px; border: 0; background: #F2A541; color: #111215; display: flex; align-items: center; justify-content: center; padding: 0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+        </button>
+        <div style="flex: 1 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <div style="position: relative; height: 120px; display: flex; align-items: center; gap: 2px; background: #131417; border-radius: 8px; padding: 0 8px">
+            <sc-for list="{{wave}}" as="w" hint-placeholder-count="200">
+              <div aria-hidden="true" style="flex: 1; height: {{w.h}}; background: {{w.c}}; border-radius: 1px"></div>
+            </sc-for>
+            <div aria-hidden="true" style="position: absolute; left: 36%; top: 0; bottom: 0; width: 2px; background: #E6E7EA"></div>
+            <button type="button" aria-label="Note at 1:40: kick too boomy" style="position: absolute; left: 27%; top: 6px; width: 22px; height: 22px; border-radius: 999px 999px 999px 2px; border: 0; background: #7CC0F5; color: #111215; font: inherit; font-size: 11px; font-weight: 700; padding: 0">1</button>
+            <button type="button" aria-label="Note at 3:05: vocal idea" style="position: absolute; left: 50%; top: 6px; width: 22px; height: 22px; border-radius: 999px 999px 999px 2px; border: 0; background: #7CC0F5; color: #111215; font: inherit; font-size: 11px; font-weight: 700; padding: 0">2</button>
+            <button type="button" aria-label="Note at 4:52: outro too long" style="position: absolute; left: 79%; top: 6px; width: 22px; height: 22px; border-radius: 999px 999px 999px 2px; border: 0; background: #7CC0F5; color: #111215; font: inherit; font-size: 11px; font-weight: 700; padding: 0">3</button>
+          </div>
+          <div style="display: flex; justify-content: space-between; color: #9A9DA5; font-family: 'JetBrains Mono', monospace; font-size: 11px">
+            <span>0:00</span><span>1:30</span><span>3:00</span><span>4:30</span><span>6:12</span>
+          </div>
+        </div>
+        <div style="flex: 0 1 300px; display: flex; gap: 14px; background: #131417; border-radius: 8px; padding: 12px">
+          <div role="img" aria-label="Level meter, left −4 dB, right −5 dB" style="display: flex; gap: 4px; align-items: flex-end">
+            <div style="width: 8px; height: 110px; background: #23252B; border-radius: 2px; display: flex; align-items: flex-end"><div style="width: 8px; height: 88px; border-radius: 2px; background: #6FCF97"></div></div>
+            <div style="width: 8px; height: 110px; background: #23252B; border-radius: 2px; display: flex; align-items: flex-end"><div style="width: 8px; height: 82px; border-radius: 2px; background: #6FCF97"></div></div>
+          </div>
+          <div style="flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-content: center">
+            <div><div style="color: #9A9DA5; font-size: 11px">Integrated</div><div style="font-family: 'JetBrains Mono', monospace">−9.8 LUFS</div></div>
+            <div><div style="color: #9A9DA5; font-size: 11px">Short-term</div><div style="font-family: 'JetBrains Mono', monospace">−8.1 LUFS</div></div>
+            <div><div style="color: #9A9DA5; font-size: 11px">True peak</div><div style="font-family: 'JetBrains Mono', monospace">−0.6 dBTP</div></div>
+            <div><div style="color: #9A9DA5; font-size: 11px">Loudness range</div><div style="font-family: 'JetBrains Mono', monospace">5.2 LU</div></div>
+            <div><div style="color: #9A9DA5; font-size: 11px">Stereo corr.</div><div style="font-family: 'JetBrains Mono', monospace">+0.42</div></div>
+            <div><div style="color: #9A9DA5; font-size: 11px">vs v3</div><div style="font-family: 'JetBrains Mono', monospace; color: #F2C46B">+1.4 LU</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; background: #1E2025; border: 1px solid #2C2F36">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF8A3D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"></path><path d="M12 15V10M9.5 12.5 12 10l2.5 2.5"></path></svg>
+        <div style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-weight: 500">mix v4 is on SoundCloud · Private</span>
+          <span style="color: #9A9DA5; font-size: 12px">Uploaded today 08:52 as “Night Bus Home (mix v4)” · only people with the secret link can listen</span>
+        </div>
+        <button type="button" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 0; background: #F2A541; color: #111215; font: inherit; font-size: 12px; font-weight: 600">Copy secret link</button>
+        <button type="button" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #16171B; color: #E6E7EA; font: inherit; font-size: 12px; font-weight: 500">Open on SoundCloud</button>
+        <button type="button" style="height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #16171B; color: #E6E7EA; font: inherit; font-size: 12px; font-weight: 500">Upload mix v3…</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px">
+        <sc-for list="{{pins}}" as="p" hint-placeholder-count="3">
+          <div style="display: flex; gap: 10px; background: #1E2025; border-radius: 8px; padding: 10px 12px">
+            <span style="width: 20px; height: 20px; flex-shrink: 0; border-radius: 999px; background: #7CC0F5; color: #111215; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{p.n}}</span>
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <span style="font-family: 'JetBrains Mono', monospace; color: #9A9DA5; font-size: 11px">{{p.t}}</span>
+              <span>{{p.text}}</span>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+      <section aria-labelledby="tracks-h" style="flex: 999 1 560px; min-width: 0; background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 id="tracks-h" style="margin: 0; font-size: 15px; font-weight: 600">Tracks in v4</h2>
+          <span style="color: #9A9DA5; font-size: 12px">27 tracks · 3 groups · 2 returns</span>
+        </div>
+        <div style="overflow-x: auto">
+          <div style="min-width: 560px; display: flex; flex-direction: column">
+            <div style="display: grid; grid-template-columns: 10px minmax(140px, 1.2fr) 70px minmax(200px, 2fr) 70px; gap: 12px; padding: 6px 0; color: #9A9DA5; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 1px solid #25272D">
+              <span></span><span>Track</span><span>Type</span><span>Devices</span><span>Clips</span>
+            </div>
+            <sc-for list="{{tracks}}" as="t" hint-placeholder-count="10">
+              <div style="display: grid; grid-template-columns: 10px minmax(140px, 1.2fr) 70px minmax(200px, 2fr) 70px; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid #1E2025">
+                <span style="width: 10px; height: 24px; border-radius: 2px; background: {{t.color}}"></span>
+                <span style="font-weight: 500; padding-left: {{t.indent}}">{{t.name}}</span>
+                <span style="color: #9A9DA5; font-size: 12px">{{t.type}}</span>
+                <span style="color: {{t.devFg}}; font-size: 12px">{{t.devices}}</span>
+                <span style="font-family: 'JetBrains Mono', monospace; color: #9A9DA5; font-size: 12px">{{t.clips}}</span>
+              </div>
+            </sc-for>
+            <span style="color: #9A9DA5; font-size: 12px; padding-top: 10px">+ 15 more tracks</span>
+          </div>
+        </div>
+      </section>
+
+      <div style="flex: 1 1 360px; display: flex; flex-direction: column; gap: 20px">
+
+        <section aria-labelledby="todo-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 id="todo-h" style="margin: 0; font-size: 15px; font-weight: 600">To-do</h2>
+          <label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" checked style="width: 16px; height: 16px; accent-color: #F2A541"><span style="color: #9A9DA5; text-decoration: line-through">Fix clicks on vox chop at 2:20</span></label>
+          <label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" style="width: 16px; height: 16px; accent-color: #F2A541"><span>Sidechain the pad to the kick</span></label>
+          <label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" style="width: 16px; height: 16px; accent-color: #F2A541"><span>Send stems to Sam for vocals</span></label>
+          <label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" style="width: 16px; height: 16px; accent-color: #F2A541"><span>Replace RC-20 or reinstall it</span></label>
+          <label for="pnotes" style="margin-top: 6px; color: #9A9DA5; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase">Notes</label>
+          <textarea id="pnotes" rows="3" style="background: #1E2025; border: 1px solid #2C2F36; border-radius: 8px; color: #E6E7EA; font: inherit; padding: 10px; resize: vertical">Started from the 14 Oct jam. Reference track: something warm and rolling, 124ish.</textarea>
+        </section>
+
+        <section aria-labelledby="ver-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 id="ver-h" style="margin: 0; font-size: 15px; font-weight: 600">Set versions</h2>
+          <sc-for list="{{versions}}" as="v" hint-placeholder-count="4">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #1E2025">
+              <div style="display: flex; flex-direction: column; gap: 2px">
+                <span style="font-weight: 500">{{v.name}}</span>
+                <span style="color: #9A9DA5; font-size: 12px">{{v.diff}}</span>
+              </div>
+              <span style="color: #9A9DA5; font-size: 12px; white-space: nowrap">{{v.when}}</span>
+            </div>
+          </sc-for>
+          <span style="color: #9A9DA5; font-size: 12px">Plus 14 auto-saves in Live’s Backup folder</span>
+        </section>
+
+        <section aria-labelledby="samp-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <h2 id="samp-h" style="margin: 0; font-size: 15px; font-weight: 600">Samples &amp; plugins</h2>
+            <span style="color: #7FD6A0; font-size: 12px">All 412 samples found</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+            <div style="background: #1E2025; border-radius: 8px; padding: 10px"><div style="color: #9A9DA5; font-size: 11px">Samples used</div><div style="font-family: 'JetBrains Mono', monospace; margin-top: 2px">412</div></div>
+            <div style="background: #1E2025; border-radius: 8px; padding: 10px"><div style="color: #9A9DA5; font-size: 11px">From your library</div><div style="font-family: 'JetBrains Mono', monospace; margin-top: 2px">389</div></div>
+            <div style="background: #1E2025; border-radius: 8px; padding: 10px"><div style="color: #9A9DA5; font-size: 11px">In project folder</div><div style="font-family: 'JetBrains Mono', monospace; margin-top: 2px">23 · 340 MB</div></div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px">
+            <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px">Serum ×3</span>
+            <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px">Pro-Q 3 ×11</span>
+            <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px">Valhalla VintageVerb ×2</span>
+            <span style="padding: 3px 9px; border-radius: 6px; background: #23252B; font-size: 12px">Decapitator ×4</span>
+            <span style="padding: 3px 9px; border-radius: 6px; background: #3A1F18; color: #FF8A65; font-size: 12px">RC-20 · not installed</span>
+          </div>
+          <span style="color: #9A9DA5; font-size: 12px; line-height: 1.5">Library samples stay where they are while you work. They’re only copied in when you archive.</span>
+          <a href="Backups.dc.html" style="font-size: 12px; text-decoration: none">Last backup today 07:00 · changed since →</a>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1680}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const stats = [
+      ['BPM', '124', 'from the set'],
+      ['Key', 'F♯ minor', 'from Scale Mode'],
+      ['Time sig.', '4/4', ''],
+      ['Length', '6:12', 'arrangement'],
+      ['Tracks', '27', '12 audio · 10 MIDI'],
+      ['Created', '14 Oct', '27 days ago'],
+      ['Time in Live', '≈ 18 h', 'across 11 sessions']
+    ].map((s) => ({ k: s[0], v: s[1], sub: s[2] }));
+    const wave = [];
+    let x = 11;
+    for (let i = 0; i < 200; i++) {
+      x = (x * 9301 + 49297) % 233280;
+      const r = x / 233280;
+      let env = 0.25 + 0.75 * Math.min(1, i / 30);
+      if (i > 54 && i < 70) env *= 0.45;
+      if (i > 150) env *= Math.max(0.15, 1 - (i - 150) / 55);
+      const h = Math.round(10 + r * 90 * env);
+      wave.push({ h: h + 'px', c: i < 72 ? '#F2A541' : '#3A3D45' });
+    }
+    const pins = [
+      ['1', '1:40', 'Kick too boomy going into the drop'],
+      ['2', '3:05', 'Space for a vocal here?'],
+      ['3', '4:52', 'Outro runs long, cut 16 bars']
+    ].map((p) => ({ n: p[0], t: p[1], text: p[2] }));
+    const T = [
+      ['#F2A541', 'Drums', 'Group', 'Glue Compressor, Drum Buss', '—', '0'],
+      ['#F2A541', 'Kick', 'Audio', 'Pro-Q 3, Saturator', '18', '14px'],
+      ['#F2A541', 'Hats', 'MIDI', 'Drum Rack (606), Decapitator', '22', '14px'],
+      ['#7CC0F5', 'Bass', 'MIDI', 'Serum, Pro-Q 3, Decapitator', '15', '0'],
+      ['#7FD6A0', 'Pad', 'MIDI', 'Serum, RC-20 (not installed), Valhalla VintageVerb', '6', '0'],
+      ['#7FD6A0', 'Stab', 'MIDI', 'Serum, Echo, Pro-Q 3', '9', '0'],
+      ['#C7B6FF', 'Vox chop', 'Audio', 'Simpler, Auto Filter', '12', '0'],
+      ['#C7B6FF', 'Field rec – bus', 'Audio', 'Utility, Hybrid Reverb', '3', '0'],
+      ['#A4A7AF', 'A-Reverb', 'Return', 'Valhalla VintageVerb', '—', '0'],
+      ['#A4A7AF', 'B-Delay', 'Return', 'Echo', '—', '0']
+    ];
+    const tracks = T.map((t) => ({ color: t[0], name: t[1], type: t[2], devices: t[3], clips: t[4], indent: t[5], devFg: t[3].indexOf('not installed') > -1 ? '#FF8A65' : '#C9CBD1' }));
+    const versions = [
+      ['Night Bus Home v4.als', 'Current · +2 tracks, tempo 123 → 124', 'Today 08:41'],
+      ['Night Bus Home v3.als', 'Arrangement extended to 6:12', '2 Nov'],
+      ['Night Bus Home v2.als', 'Added Serum bass, removed Operator', '21 Oct'],
+      ['Night Bus Home v1.als', 'Saved from the jam', '14 Oct']
+    ].map((v) => ({ name: v[0], diff: v[1], when: v[2] }));
+    return { stats, wave, pins, tracks, versions };
+  }
+}
+</script>
+</body>
+</html>

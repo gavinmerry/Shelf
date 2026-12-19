@@ -1,0 +1,341 @@
+# Shelf: design spec
+
+*Working name, which may change. Keep the name in one place (bundle display name, a `AppInfo.name` constant) so renaming is a find-and-replace.*
+
+Shelf is a macOS app that keeps track of every Ableton Live project on the Mac. It shows what each project contains (BPM, key, tracks, plugins, samples, bounces, versions) and warns about problems, mainly missing samples and missing plugins. It plays bounces back with proper meters, keeps versioned backups, and turns finished projects into self-contained, verified archives on a NAS or cloud folder.
+
+It is a personal tool for one producer. It is not a sync service, a collaboration tool or a sample manager.
+
+- **Screens:** `design/screens/*.png` (static pictures) and `design/source/*.dc.html` (the mockup source, readable HTML with exact colours, spacing and copy). The mockup is a design reference, not code to port: build native macOS UI that looks and behaves like it.
+- **Real-file findings:** `docs/als-format-findings.md`, from a real Live 12.4.17 project.
+- **Test project:** `fixtures/Triple Point - UKG Idea 2/`, with expected values in `fixtures/README.md`.
+
+---
+
+## 1. Principles (apply everywhere)
+
+1. **Projects are read-only unless the user asks for a change.** Scanning, parsing, previewing and backing up never modify a project folder or a set file.
+2. **Shelf never writes its own data into project folders.** All app data lives in `~/Library/Application Support/Shelf/`. (Another app the user tried, MAKID, writes a `.MAKID/` folder into each project. Don't do that, and ignore unknown dot-folders you find.)
+3. **Nothing is overwritten.** Restore and unarchive always create a new folder (e.g. `Night Bus Home (restored 2 Nov)`). Archive works on a copy and only touches the original after verification, and only if the user chose that.
+4. **Verify, don't assume.** Every backup and archive copy is checked against checksums after writing.
+5. **Finding samples is Live's job.** Shelf warns when a referenced sample is missing. It does not search drives, relink, or manage sample-library locations.
+6. **Vendor-agnostic storage.** A backup or archive destination is just a folder: an external drive, a network share, or any cloud app's sync folder. No cloud vendor APIs and no vendor names in the code or UI.
+7. **Quiet by default.** Only missing samples and missing plugins get loud (red) warnings. Referencing samples from a shared library is normal and is not flagged.
+
+---
+
+## 2. Platform and stack
+
+- **macOS only.** Target macOS 14 (Sonoma) or later unless there's a reason to go lower.
+- **Native Swift + SwiftUI** (AppKit where SwiftUI falls short, e.g. some table or menu-bar behaviour).
+- **Structure:**
+  - `ShelfCore`: a Swift package with no UI. It contains `.als` parsing, project scanning, sample and plugin checks, backup and archive engines, the loudness maths and the database. Covered by `swift test`. Keep it free of AppKit and SwiftUI so it builds anywhere Swift does.
+  - `Shelf.app`: the Xcode app target (UI, menu bar, audio playback, notifications, Keychain, SoundCloud sign-in).
+- **Build machine:** the user's MacBook (Xcode installed). An Ubuntu dev server exists but cannot build the app; it could optionally run `swift test` on `ShelfCore`.
+- **Storage:** SQLite database at `~/Library/Application Support/Shelf/library.db`. Waveform peaks, listening copies and the backup object store index live alongside it.
+- **Secrets:** SoundCloud tokens go in the Keychain, never in the database or preferences.
+- **Distribution:** run locally and outside the App Store. No sandbox for now: folder access is approved by the user picking folders. Code signing and notarization are optional and only needed for sharing with others.
+- **Lifecycle:** the main window plus a **menu bar item**, with launch at login (`SMAppService`). Shelf keeps running in the menu bar when the window is closed, so it can watch folders and back up when Live quits.
+
+### Visual design
+Dark theme, matching the mockup. The core tokens are below; the exact values are in `design/source`.
+
+| Token | Value | Use |
+|---|---|---|
+| background | `#111215` | window |
+| surface | `#16171B` | panels, sidebar, header |
+| raised | `#1E2025` | cards, inputs |
+| border | `#25272D` / `#2C2F36` | dividers / control borders |
+| text | `#E6E7EA` | primary |
+| text-2 | `#C9CBD1` | secondary |
+| muted | `#9A9DA5` | labels, meta |
+| accent | `#F2A541` | primary buttons, play head, selection |
+| danger | `#FF8A65` on `#3A1F18` | missing samples or plugins |
+| warning | `#F2C46B` on `#2B2414` | changed since backup, older version |
+| ok | `#7FD6A0` on `#1F2B22` | verified, installed |
+| info | `#7CC0F5` on `#1E2A36` | ready to archive, note pins |
+
+Statuses: Idea `#7CC0F5`/`#1E2A36`, In progress `#7FD6A0`/`#1F2B22`, Mixing `#F2C46B`/`#2B2414`, Finished `#C7B6FF`/`#26213A`, Archived `#A4A7AF`/`#23252B`.
+
+The mockup uses Inter and JetBrains Mono. In the native app, SF Pro and SF Mono are fine equivalents. **Numbers (BPM, key, times, sizes, LUFS) are always monospaced.**
+
+---
+
+## 3. Screens
+
+Top-level navigation is a tab bar or segmented control: **Library · Backups & health · Plugins · Archive · Settings**. A project page opens from the library; an archived project page opens from Archive.
+
+### 3.1 Library: `design/screens/01-library.png`
+- **Header:** search (projects, plugins, sample names, notes), **Rescan**, **Back up N changed**.
+- **Sidebar:**
+  - Library: All projects, then each status with counts (Idea, In progress, Mixing, Finished, Archived).
+  - Needs attention: Missing samples, Missing plugins, Changed since backup, Ready to archive.
+  - Tags.
+- **Filter chips:** Key, BPM range, Has bounce, Uses plugin…, plus a sort selector (default: last modified).
+- **Table columns:** play button (latest bounce), Project (name + "v4 · 27 tracks · 9 plugins"), Status, BPM, Key, Length, Samples, Backup.
+  - Samples shows "All found", "3 missing" (red), or "In archive zip" for archived projects.
+  - Backup shows a time, "Changed since backup" (amber), "Never" (red), "Ready to archive" (blue), or "On NAS + cloud".
+- **Missing-samples banner:** at the top whenever any project has missing samples. It names the project, gives a count and one example file name, and says "Live will open the set with those clips silent." It has **Open in Live** and **See which clips** buttons and can be dismissed until the next scan.
+- **Detail panel** for the selected row: status, rating, path, Open in Live, Show in Finder, stats, bounces (with LUFS), set versions, plugins (missing ones in red), notes, tags, and an "Open project page →" link.
+- **Player bar** at the bottom: play/pause, title and time, waveform (click to seek), live L/R level meter, integrated LUFS, true peak and stereo correlation.
+
+### 3.2 Project page: `design/screens/02-project.png`
+- Breadcrumb, status, rating, tags, name, path, Live version, last saved.
+- Actions: **Open vN in Live**, **Show in Finder**, **Back up now**, **Archive…**.
+- **Stats:** BPM, Key (with "from Scale Mode", or blank), time signature, length (or "Session idea · 8 scenes", see 4.6), tracks (audio/MIDI split), created, time in Live (optional, see 11).
+- **Bounces:**
+  - Tabs for each bounce, newest first.
+  - Large waveform with numbered note pins at timestamps (the user adds them by clicking on the waveform).
+  - Play/pause.
+  - Meter panel: integrated and short-term LUFS, true peak, loudness range, stereo correlation, and the difference from the A/B bounce.
+  - **A/B with** another bounce, with **Match loudness** (gain-matches by integrated LUFS so the louder mix doesn't win by default).
+- **SoundCloud strip** for the selected bounce (see 8): status ("on SoundCloud · Private"), **Copy secret link**, **Open on SoundCloud**, **Upload…**.
+- **Tracks in vN:** colour, name (grouped tracks indented), type, devices (missing plugins in red), clip count.
+- **To-do checklist** and free-text notes.
+- **Set versions:** each version with a one-line "what changed" summary (see 4.5).
+- **Samples & plugins:** count used, from library, in project folder (+ size), plugin chips with instance counts, and a "last backup" link.
+
+### 3.3 Backups & health: `design/screens/03-backups-health.png`
+- **Backup destinations:** cards showing type icon, name or path, connection state, space used/free and last run. Add an **External drive**, **Network share** or **Cloud sync folder** (all are just folders, see principle 6). Each destination is marked for backups, archives, or both.
+- **Backup rules:**
+  - back up when Live quits
+  - daily at a set time (changed projects only)
+  - also copy library samples into snapshots (default **off**)
+  - retention (e.g. daily 30 · weekly 26 · forever)
+- **Snapshots** for the selected project: a timeline with what changed and size added, **Back up this project now**, and **Restore…** on each snapshot.
+- **Project health** cards, each with an action: Missing samples (red), Ready to archive (blue), Missing plugins (red), Duplicate samples (amber, files copied across project folders, informational), No bounce yet (grey).
+
+### 3.4 Plugins: `design/screens/04-plugins.png`
+- **Summary:** installed (by format), used in projects, missing (used but not installed), never used (installed, in no project).
+- **Table:** plugin, kind, maker, formats, number of projects, last used, status (Installed / Missing / Older version). Filters: All, Instruments, Effects, Missing, Never used.
+- **Missing on this Mac:** each missing plugin with the projects and tracks that use it.
+- **Installed but never used:** chips, plus Show in Finder.
+
+### 3.5 Settings: `design/screens/05-settings.png`
+- **Library folders:** where to look for Live sets, with project counts. Options: Add folder…, Scan whole Mac for sets, watch folders and update as I save, skip Live's Backup folders when listing versions. A tip warns when a cloud app keeps files online-only (detect dataless or placeholder files).
+- **Bounces & audio:** treat audio files in the project folder (outside `Samples/`) as bounces; output device; loudness reference (e.g. −14 LUFS); match loudness when A/B comparing. Note: key comes only from Scale Mode.
+- **Statuses & tags:** edit statuses; optionally auto-archive (status only) projects untouched for 6 months.
+- **Ableton Live:** which Live app opens sets; count time in Live per project (optional feature).
+- **Connected accounts:**
+  - SoundCloud connect/disconnect
+  - default privacy (Private)
+  - title template `{project} ({bounce})`
+  - add BPM, key and tags to the description
+  - offer to upload when a new bounce appears
+  - warn before uploading a duplicate
+- **Data & privacy:** "Everything stays on this Mac", database path, Export notes & tags (CSV), Rebuild library.
+
+### 3.6 Archive: `design/screens/06-archive.png`
+- **Ready to archive** queue (Finished projects not yet archived). Each row has a checkbox, size and a blocker if any (missing plugin, missing sample). Projects are archived one at a time in order.
+- **Wizard** for the current project, steps 1–5 (see 6):
+  1. Check
+  2. Collect all samples
+  3. Zip it up (size breakdown, `ARCHIVE.txt`)
+  4. Copy and verify (destinations)
+  5. Afterwards (what to do with the original; listening copy format)
+- **Archived** list: search, size, verification badge for each destination (verified / syncing), archived date, **Unarchive to this Mac**, **Listen & details**.
+
+### 3.7 Archived project: `design/screens/07-archived-project.png`
+- **Banner:** "Archived on DATE · not on this Mac", with **Restore to this Mac** and **Download zip only**.
+- Name, status, rating, tags, dates, Live version.
+- **Stats:** BPM, key, length, tracks, zip size, size kept on this Mac.
+- **Listen:** bounce tabs, waveform and loudness, played from the **listening copy** kept on the Mac.
+- **Where it's stored:** each destination's path and last verified date. Restore uses the fastest reachable destination (NAS before a cloud folder) and falls back to the others. **Re-check both copies now.**
+- **Before you restore:** free space needed vs available, restore location, installed Live version vs saved version, plugins installed vs required.
+- **Notes & history:** notes, set versions in the zip, plugin chips.
+
+---
+
+## 4. Projects, sets and what Shelf reads
+
+The `.als` file is **gzip-compressed XML**. Details and examples are in `docs/als-format-findings.md`.
+
+### 4.1 What counts as a project
+- A **project** is a folder containing an `Ableton Project Info/` folder. If a `.als` file has no such ancestor, its parent folder is the project.
+- The **sets** of a project are the `.als` files in the project folder that are not in `Backup/`. The **current set** is the most recently modified one.
+- **Live's auto-backups** are in `Backup/<set name at the time> [YYYY-MM-DD HHMMSS].als`. The name is the set's name *when it was saved*, and sets get renamed (in the fixture, the backups are called `post_ben_ufo` while the set is `Triple Point - UKG Idea 2`). **Group versions by project folder, never by set name.**
+- Skip hidden files and folders and `.app` bundles while scanning. Watch library folders with FSEvents and re-parse a set only when its size or modification time changes (cache parse results).
+
+### 4.2 Version info
+Root element: `<Ableton MajorVersion="5" MinorVersion="12.0_12402" Creator="Ableton Live 12.4.17" …>`. Show `Creator` as the "saved in" version.
+
+### 4.3 Tempo, time signature, key
+- **Tempo:** `LiveSet/MainTrack//Tempo/Manual@Value`. Live 12 uses `MainTrack`; older sets use `MasterTrack`, so support both.
+- **Time signature:** `…//TimeSignature/Manual@Value`, encoded: numerator = `v % 99 + 1`, denominator = `2^(v / 99)` (201 → 4/4).
+- **Key (user decision):** only from the project's **Scale Mode**. If `LiveSet/InKey@Value == "true"`, the key is `ScaleInformation/Root@Value` (0 = C … 11 = B) plus the scale from `ScaleInformation/Name@Value` (a numeric index in Live 12; 0 is presumably Major, so **confirm the index-to-name table** with sets saved in a few known scales). Older sets may use `RootNote` and a string `Name`. If `InKey` isn't true, **leave the key blank. Never guess it from audio.**
+
+### 4.4 Tracks and devices
+- `LiveSet/Tracks/*`: `AudioTrack`, `MidiTrack`, `GroupTrack`, `ReturnTrack`. The name is in `Name/EffectiveName@Value`. Use `TrackGroupId` (or equivalent) to indent grouped tracks.
+- Devices are in `DeviceChain/DeviceChain/Devices/*`. They nest (Drum Racks, Instrument Racks), so **walk recursively**.
+
+### 4.5 Set versions and the save log
+- Parse every set in the project folder and in `Backup/` for: Live version, tempo, track count, scene count, unique sample count, plugin names.
+- Diff consecutive versions to write the one-line summaries, e.g. "22 → 9 tracks · removed Serum 2", "+ EchoBoy, Pro-Q 3", "tempo 123 → 124". The fixture's history shows this works (see findings).
+- **Save log:** Live only keeps a limited number of files in `Backup/`. So every time Shelf notices a set save, it records a row: project, set name, modified time, content hash, size, tempo, track count, scene count, plugin list. This keeps the history complete after Live deletes old backups. It has no UI of its own; it feeds "Set versions".
+
+### 4.6 Length vs session ideas
+- Arrangement clips are all `AudioClip` and `MidiClip` elements **except** those under any `ClipSlot` (session clips) and those under `LiveSet/GroovePool` (grooves are stored as MIDI clips). Length = the largest arrangement `CurrentEnd` (in beats) converted to time at the set tempo (ignore tempo automation).
+- If the set is mostly session-based (few or no arrangement clips, scenes present), show **"Session idea · N scenes"** rather than a misleading length. The fixture has 8 scenes and an arrangement that only reaches beat 112 (≈ 48 s).
+
+### 4.7 Plugins
+- **VST3:** `Vst3PluginInfo/Name@Value` (plus `Uid`, `DeviceType`), inside `PluginDevice`.
+- **AU:** `AuPluginInfo/Name@Value` and `Manufacturer@Value`, plus the `ComponentType`, `ComponentSubType` and `ComponentManufacturer` four-char codes, inside `AuPluginDevice`.
+- **VST2:** `VstPluginInfo/PlugName@Value`.
+- **Installed plugins:** scan `/Library/Audio/Plug-Ins/{Components,VST3,VST}` and `~/Library/Audio/Plug-Ins/…`. For AU, match exactly on the component codes (via the AudioComponent registry, which also gives versions). For VST3 and VST2, match on name, using the bundle's own metadata where available (VST3 `moduleinfo.json` or Info.plist). "Older version" = the same product family is installed but not the version the set used (e.g. Ozone 11 installed, set uses Ozone 9). Treat this as best effort.
+
+### 4.8 Samples: the important part
+- **Only `SampleRef/FileRef` elements are samples.** Each FileRef has `RelativePathType`, `RelativePath`, `Path` (absolute), `Type`, `LivePackName`, `LivePackId`, `OriginalFileSize`, `OriginalCrc` and `SourceHint`.
+- **Ignore every other FileRef.** Preset references (`FilePresetRef`, `AbletonDefaultPresetRef`, `OriginalFileRef`, `LastPresetRef`) point at caches, the Live app bundle, or even other people's machines (`/Users/nsh/…` from a Live pack author). Counting them would cause false "missing" warnings.
+- **Resolve** each sample by trying, in order:
+  1. the absolute `Path`
+  2. project folder + `RelativePath` (when `RelativePathType` is 3)
+  3. User Library + `RelativePath` (when `RelativePathType` is 6; the User Library root comes from Live's preferences, defaulting to `~/Music/Ableton/User Library`)
+
+  Make the roots injectable so tests don't depend on the machine.
+- **De-duplicate** by resolved path, since the same file is often referenced several times.
+- **Classify** for display: *in project* (type 3 or under the project folder), *library* (type 6, or anywhere else that exists), *Core Library / Pack* (`LivePackName` / `LivePackId` set, or under Live's packs or app bundle), *missing* (doesn't resolve).
+- **Warnings:** only *missing* produces a warning (red), shown everywhere listed in 3.1–3.3. Nothing else about sample locations is flagged.
+
+### 4.9 Bounces
+- A bounce is any audio file (`wav`, `aif`, `aiff`, `flac`, `mp3`, `m4a`) **in the project folder, outside `Samples/`, `Backup/` and `Ableton Project Info/`**. The user exports bounces into the project folder.
+- For each bounce, cache: duration, sample rate, waveform peaks (e.g. 2,000 min/max points), integrated LUFS, short-term max, true peak, loudness range, and the file's hash, size and modification time.
+- If a new bounce appears and the SoundCloud setting is on, offer to upload it (see 8).
+
+### 4.10 Unused files
+For the archive step, list audio files under `Samples/` that no set in the project references (e.g. the fixture's unused stem-separated vocal). Offer to leave them out of the zip. They are included by default.
+
+---
+
+## 5. Backups (everyday snapshots)
+
+- **Destinations** are folders: external drive, network share, cloud sync folder. Store a bookmark and the path for each; show it as disconnected when the volume isn't mounted.
+- **Snapshot engine:** content-addressed and de-duplicated, so identical files are stored once.
+  - `dest/Shelf Backups/objects/ab/<sha256>` holds the file contents (write to a temp file, then rename).
+  - `dest/Shelf Backups/snapshots/<project-id>/<timestamp>.json` is the manifest: project path, created time, and a list of `{relative path, sha256, size, mtime}`.
+  - Hash cache keyed by (path, size, mtime) so unchanged files aren't re-hashed.
+  - Skip a project if its file list matches the last snapshot.
+  - Library samples are **not** copied unless the "also copy library samples" setting is on (default off; the user's sample library is synced separately).
+- **Triggers:** Live quits (watch `NSWorkspace` app termination for Ableton Live's bundle id and wait until its writes settle), a daily time, and manual (per project or "Back up N changed").
+- **Never snapshot a set mid-save:** wait until its size and modification time have been stable for a few seconds.
+- **Retention:** daily N, weekly N, then keep forever (configurable). Prune unreferenced objects afterwards.
+- **Verify:** after writing, re-hash new objects.
+- **Restore:** always into a new folder next to the original (`<name> (restored <date>)`). Never overwrite.
+- **The app's own database** (notes, tags, ratings) is included in every backup run so user data survives too.
+
+---
+
+## 6. Archive (finished projects)
+
+Goal: one self-contained, verified zip per project that opens on any Mac with nothing missing.
+
+1. **Check.** Samples (found vs missing), plugins (installed vs missing), number of sets, Live version. **Block** if any sample is missing. Warn (don't block) if a plugin is missing.
+2. **Collect.** Two options:
+   - **Shelf collects into the archive copy (default).** Copy the project folder to a staging area, copy every referenced sample that lives outside the project into the copy's `Samples/Collected/…` (keep file names, avoid collisions), and **rewrite the sample references in the copied sets** to point at the collected files: set `RelativePathType` to 3, set `RelativePath`, and update `Path`. Leave `OriginalFileSize` and `OriginalCrc` alone. The originals (project and sample library) are never touched.
+   - **"I'll do Collect All and Save in Live."** Open the set in Live, wait for the user, then re-check that nothing points outside the project folder. (No outside app can trigger Live's own Collect All and Save, which is why the first option exists.)
+   - Options: include Core Library and Pack samples (default **on**, as they may not exist on the next Mac); include all set versions (default on); include Live's `Backup/` folder (default off); leave out unused files (4.10).
+   - **Rewriting `.als` safely:** decompress, then change only the `Path`, `RelativePath` and `RelativePathType` values inside `SampleRef/FileRef`, keeping everything else byte-for-byte identical (a targeted edit, not a full XML re-serialise). Then recompress with gzip. Afterwards, re-parse the new file and confirm every sample resolves inside the staging folder. **This is the riskiest code in the app: test it hard against the fixture and real projects, and open the result in Live by hand during development.**
+3. **Zip.** `<Project> (archived YYYY-MM-DD).zip` (use `ditto`-compatible zip, keeping macOS metadata sensibly). Inside the project folder, add `ARCHIVE.txt` containing: the Live version, every plugin with its format, maker and version where known, notes, tags, rating, the date archived, and a SHA-256 for every file. Show a size breakdown (project, library samples, Core Library).
+4. **Copy and verify.** Copy the zip to each chosen destination, re-read it, check the zip's checksum, and test-extract it (or verify every entry's checksum) to confirm every sample resolves inside it. Show each destination as *verified*, or *syncing* if it's a cloud folder still uploading (best effort: check the file is complete locally).
+5. **Afterwards.**
+   - Either move the original project folder to the **Bin** once all copies are verified, or keep it.
+   - Keep a **listening copy** of every bounce on the Mac: compressed high quality (AAC ~256 kbps, the default) or the original WAV.
+   - The project stays in the library with status **Archived**, keeping its metadata (stats, tracks, plugins, versions, notes, tags, rating, waveform peaks, loudness), the listening copies, the archive record (zip name, size, checksum) and the destinations with their last-verified dates.
+
+**Unarchive / restore:** pick the fastest reachable destination (prefer a local or network one over a cloud folder), copy the zip, verify, extract into the Projects folder (never overwriting; add a suffix if the name exists), check it parses with no missing samples, and set the status back to Finished. Before restoring, show free space, the restore location, the installed Live version vs the saved one, and installed vs required plugins. **Download zip only** just copies the zip to a chosen folder.
+
+---
+
+## 7. Audio
+
+- **Playback:** AVAudioEngine with smooth seeking, and output device selection (system default or a chosen device).
+- **Waveforms:** drawn from the cached peaks; the current position is highlighted in the accent colour.
+- **Offline analysis** (when a bounce first appears, in the background):
+  - integrated loudness (ITU-R BS.1770 / EBU R128 with gating)
+  - short-term max
+  - loudness range
+  - true peak (4× oversampled)
+  - stereo correlation
+- **Live meters during playback:** L/R peak bars, momentary/short-term loudness, correlation.
+- **A/B:** switch between two bounces at the same position. **Match loudness** applies a gain offset from the difference in integrated LUFS.
+- **Note pins:** click on a waveform to add a timestamped note. Pins show as numbered markers and a list.
+
+---
+
+## 8. SoundCloud
+
+Facts checked December 2026 (re-check the docs during the build):
+- The official API supports uploading tracks to the user's account (`POST /tracks`, multipart). Uploads are **private by default** unless `sharing` is set to public. Private tracks are shared via secret links. Limits: 4 GB per file, 24 h of audio.
+- Uploading on the user's behalf uses **OAuth 2.1 Authorization Code + PKCE**. Do this with `ASWebAuthenticationSession` and a custom URL scheme redirect.
+- **Registering the API app requires a SoundCloud Artist Pro subscription.** The user has one.
+- **To confirm in the build:** how to get the private track's **secret link** from the API (the response or a follow-up call), so "Copy secret link" works.
+
+Behaviour:
+- Settings → Connected accounts: connect/disconnect, default privacy (Private), title template `{project} ({bounce})`, optionally put BPM, key and tags in the description, offer to upload new bounces, warn before uploading a bounce whose hash is already uploaded.
+- Project page strip: upload state per bounce (with upload progress), **Copy secret link**, **Open on SoundCloud**.
+- Store a mapping from bounce hash to SoundCloud track id, permalink and secret link.
+- Tokens go in the Keychain. Refresh as needed and handle revoked access gracefully.
+
+---
+
+## 9. Data model (SQLite, suggested)
+
+- `library_folder(id, path, bookmark, added_at)`
+- `project(id, folder_path, display_name, status, rating, notes, created_at, last_modified, current_set_id, archived bool)`
+- `tag(project_id, tag)`
+- `todo(id, project_id, text, done, position)`
+- `set_file(id, project_id, path, is_backup, size, mtime, content_hash, live_version, tempo, time_sig, key_root, key_scale, in_key, track_count, scene_count, arrangement_end_beats, parsed_json)`
+- `save_log(id, project_id, set_name, mtime, content_hash, size, tempo, track_count, scene_count, plugins_json, recorded_at)`
+- `sample_ref(set_id, path, relative_path, relative_path_type, resolved_path, status, original_size, original_crc)`
+- `plugin_use(set_id, format, name, maker, uid_or_codes, count, track_names_json)`
+- `installed_plugin(format, name, maker, version, bundle_path, codes)`
+- `bounce(id, project_id, path, size, mtime, hash, duration, sample_rate, lufs_i, lufs_st_max, true_peak, lra, correlation, peaks_path, listening_copy_path)`
+- `note_pin(id, bounce_id, seconds, text)`
+- `destination(id, kind[external|network|cloud], name, path, bookmark, use_for_backups, use_for_archives)`
+- `snapshot(id, project_id, destination_id, created_at, manifest_path, files, bytes_added, verified_at)`
+- `archive(id, project_id, zip_name, size, sha256, created_at, archive_txt)`, `archive_copy(archive_id, destination_id, path, verified_at, state)`
+- `soundcloud_upload(bounce_hash, track_id, permalink, secret_link, sharing, uploaded_at)`
+- `settings(key, value_json)`
+
+---
+
+## 10. Build phases (each ends usable)
+
+**Phase 1: Library**
+- `ShelfCore`: `.als` parsing (4.2–4.8), project scanning, folder watching, installed-plugin scan.
+- Library screen, project page, Plugins screen, Settings (folders, bounces, statuses).
+- Missing-sample banner and all missing-sample and missing-plugin warnings.
+- Bounce discovery, waveform, simple playback.
+- Notes, tags, rating, status, to-dos.
+- *Done when:* the fixture parses to the expected values in `fixtures/README.md`, the user's real `~/Music/Ableton` library shows correctly, and missing samples and plugins are flagged with no false positives.
+
+**Phase 2: Backups and archive**
+- Destinations, the snapshot engine, triggers, retention, restore.
+- The save log and version summaries.
+- The archive wizard (both collect modes), `ARCHIVE.txt`, copy and verify, listening copies, archived project page, unarchive and restore, download zip only.
+- *Done when:* archiving the fixture produces a zip that, extracted on a clean folder, has every sample present and the rewritten sets parse with zero missing; restore never overwrites.
+
+**Phase 3: Audio extras and SoundCloud**
+- Full meters, A/B with loudness match, note pins.
+- SoundCloud connect, upload, secret link, settings.
+- Optional extras (section 11) if wanted.
+
+---
+
+## 11. Open questions / later
+
+- **Scale index table** for `ScaleInformation/Name` in Live 12 (4.3).
+- **SoundCloud secret link** retrieval (8).
+- **"Time in Live" per project:** needs a reliable way to know which set is open (e.g. Live's window title via Accessibility, which requires permission). Optional; drop it if it's unreliable.
+- **Older Live versions** (10/11): confirm the `MasterTrack`, `RootNote` and old-style `RelativePath` element formats with a real older set.
+- **Plugin version detection** for "Older version" is best effort.
+- **Integrated cloud syncing** (vendor APIs) is explicitly out of scope; destinations are folders.
+- Dropped on purpose: pinning, collections (tags cover it), play history, drive searching and relinking for samples.
+
+---
+
+## 12. Testing
+
+- `ShelfCore` unit tests run against `fixtures/` (see expected values in `fixtures/README.md`). Never modify the fixture; copy it to a temp folder for anything that writes.
+- The fixture's sets contain the user's real absolute paths (`/Users/gavinmerry/…`). Tests must inject the User Library root and must not depend on files outside the repo. In the repo, the 5 User Library (Splice) samples are absent, which makes the fixture a good **missing-sample** test case. The 5 Live-made project samples are present.
+- Archive tests: collect into staging with a fake User Library containing stand-in files for the 5 missing samples, then verify that the rewritten sets resolve everything inside the staging folder, and that bytes outside the edited elements are unchanged.
+- Add more fixtures over time (an older Live 10/11 set, a set with Group tracks and racks, a set with Core Library samples).

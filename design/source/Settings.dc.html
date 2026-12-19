@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111215}
+a{color:#F2A541}a:hover{color:#FFC277}
+</style>
+</helmet>
+<div style="min-height: 940px; background: #111215; color: #E6E7EA; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #25272D; background: #16171B">
+    <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #E6E7EA">
+      <span style="width: 26px; height: 26px; border-radius: 6px; background: #F2A541; display: flex; align-items: center; justify-content: center">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111215" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 18V6M9 18V10M14 18V4M19 18v-6"></path></svg>
+      </span>
+      <span style="font-weight: 700; font-size: 15px">Shelf</span>
+    </a>
+    <nav aria-label="Sections" style="display: flex; gap: 4px">
+      <a href="Main.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Library</a>
+      <a href="Backups.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Backups &amp; health</a>
+      <a href="Plugins.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Plugins</a>
+      <a href="Archive.dc.html" style="padding: 7px 12px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Archive</a>
+      <a href="#" style="padding: 7px 12px; border-radius: 6px; background: #23252B; color: #E6E7EA; text-decoration: none; font-weight: 500">Settings</a>
+    </nav>
+  </header>
+
+  <div style="width: 100%; max-width: 1200px; margin: 0 auto; box-sizing: border-box; padding: 20px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+    <nav aria-label="Settings sections" style="flex: 1 1 180px; max-width: 220px; display: flex; flex-direction: column; gap: 2px">
+      <a href="#folders" style="padding: 8px 10px; border-radius: 6px; background: #23252B; color: #E6E7EA; text-decoration: none; font-weight: 500">Library folders</a>
+      <a href="#bounces" style="padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Bounces &amp; audio</a>
+      <a href="#statuses" style="padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Statuses &amp; tags</a>
+      <a href="#live" style="padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Ableton Live</a>
+      <a href="#accounts" style="padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Connected accounts</a>
+      <a href="#data" style="padding: 8px 10px; border-radius: 6px; color: #C9CBD1; text-decoration: none">Data &amp; privacy</a>
+    </nav>
+
+    <div style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+      <section id="folders" aria-labelledby="f-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h2 id="f-h" style="margin: 0; font-size: 15px; font-weight: 600">Library folders</h2>
+          <span style="color: #9A9DA5; font-size: 12px">Shelf looks for Live sets in these folders. It only reads them; nothing moves unless you ask.</span>
+        </div>
+        <div style="background: #1E2025; border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <span style="font-family: 'JetBrains Mono', monospace">~/Music/Ableton/Projects</span>
+            <span style="color: #9A9DA5; font-size: 12px">121 projects · files stored locally</span>
+          </div>
+          <button type="button" style="height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #16171B; color: #E6E7EA; font: inherit; font-size: 12px">Remove</button>
+        </div>
+        <div style="background: #1E2025; border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <span style="font-family: 'JetBrains Mono', monospace">/Volumes/Studio T7/Old Projects</span>
+            <span style="color: #9A9DA5; font-size: 12px">27 projects · external drive · shown greyed out when unplugged</span>
+          </div>
+          <button type="button" style="height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #16171B; color: #E6E7EA; font: inherit; font-size: 12px">Remove</button>
+        </div>
+        <div style="background: #2B2414; border-radius: 10px; padding: 12px 14px; color: #F2C46B; font-size: 12px; line-height: 1.5">
+          Tip: if a cloud storage app keeps some of these files online-only, Live may have to download them when a set opens. Shelf will warn you if it spots online-only files.
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 0; background: #F2A541; color: #111215; font: inherit; font-weight: 600">Add folder…</button>
+          <button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-weight: 500">Scan whole Mac for sets</button>
+        </div>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 4px"><span>Watch folders and update the library as I save</span><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Skip Live’s own Backup folders when listing versions</span><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+      </section>
+
+      <section id="bounces" aria-labelledby="b-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="b-h" style="margin: 0; font-size: 15px; font-weight: 600">Bounces &amp; audio</h2>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-weight: 500">Bounces</span>
+          <label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" checked style="width: 16px; height: 16px; accent-color: #F2A541"><span>Treat audio files in the project folder (outside Samples) as bounces</span></label>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+          <label style="display: flex; flex-direction: column; gap: 6px"><span style="font-weight: 500">Output device</span>
+            <select style="height: 36px; background: #1E2025; border: 1px solid #2C2F36; border-radius: 8px; color: #E6E7EA; font: inherit; padding: 0 10px"><option>Same as system (Focusrite Scarlett 2i2)</option></select>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px"><span style="font-weight: 500">Loudness reference</span>
+            <select style="height: 36px; background: #1E2025; border: 1px solid #2C2F36; border-radius: 8px; color: #E6E7EA; font: inherit; padding: 0 10px"><option>−14 LUFS (streaming)</option></select>
+          </label>
+        </div>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Match loudness when A/B comparing</span><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+        <p style="margin: 0; color: #9A9DA5; font-size: 12px; line-height: 1.5">Key comes from the project’s Scale Mode. Projects without one show no key.</p>
+      </section>
+
+      <section id="statuses" aria-labelledby="s-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+        <h2 id="s-h" style="margin: 0; font-size: 15px; font-weight: 600">Statuses &amp; tags</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <span style="padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #1E2A36; color: #7CC0F5">Idea</span>
+          <span style="padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #1F2B22; color: #7FD6A0">In progress</span>
+          <span style="padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #2B2414; color: #F2C46B">Mixing</span>
+          <span style="padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #26213A; color: #C7B6FF">Finished</span>
+          <span style="padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #23252B; color: #A4A7AF">Archived</span>
+          <button type="button" style="padding: 5px 11px; border-radius: 999px; border: 1px dashed #3A3D45; background: transparent; color: #9A9DA5; font: inherit; font-size: 12px">+ status</button>
+        </div>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Move projects untouched for 6 months to Archived</span><input type="checkbox" style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+      </section>
+
+      <section id="live" aria-labelledby="l-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+        <h2 id="l-h" style="margin: 0; font-size: 15px; font-weight: 600">Ableton Live</h2>
+        <label style="display: flex; flex-direction: column; gap: 6px"><span style="font-weight: 500">Open sets with</span>
+          <select style="height: 36px; max-width: 360px; background: #1E2025; border: 1px solid #2C2F36; border-radius: 8px; color: #E6E7EA; font: inherit; padding: 0 10px"><option>Ableton Live 12 Suite (12.1.5)</option></select>
+        </label>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Count time spent in Live per project</span><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+      </section>
+
+      <section id="accounts" aria-labelledby="ac-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="ac-h" style="margin: 0; font-size: 15px; font-weight: 600">Connected accounts</h2>
+        <div style="background: #1E2025; border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF8A3D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"></path></svg>
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <span style="font-weight: 500">SoundCloud</span>
+              <span style="color: #9A9DA5; font-size: 12px">Connected as [your SoundCloud name] · 38 uploads from Shelf</span>
+            </div>
+          </div>
+          <button type="button" style="height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #2C2F36; background: #16171B; color: #E6E7EA; font: inherit; font-size: 12px">Disconnect</button>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+          <label style="display: flex; flex-direction: column; gap: 6px"><span style="font-weight: 500">New uploads are</span>
+            <select style="height: 36px; background: #1E2025; border: 1px solid #2C2F36; border-radius: 8px; color: #E6E7EA; font: inherit; padding: 0 10px"><option>Private (secret link only)</option><option>Public</option></select>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px"><span style="font-weight: 500">Track title</span>
+            <input type="text" value="{project} ({bounce})" style="height: 36px; box-sizing: border-box; background: #1E2025; border: 1px solid #2C2F36; border-radius: 8px; color: #E6E7EA; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 0 10px">
+          </label>
+        </div>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Add BPM, key and tags to the SoundCloud description</span><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Offer to upload when a new bounce appears in a project</span><input type="checkbox" style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+        <label style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span>Warn me before uploading a bounce that’s already on SoundCloud</span><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #F2A541"></label>
+      </section>
+
+      <section id="data" aria-labelledby="d-h" style="background: #16171B; border: 1px solid #25272D; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+        <h2 id="d-h" style="margin: 0; font-size: 15px; font-weight: 600">Data &amp; privacy</h2>
+        <p style="margin: 0; color: #C9CBD1; line-height: 1.5">Everything stays on this Mac. Notes, tags and ratings are kept in one small library file, which is included in every backup.</p>
+        <span style="font-family: 'JetBrains Mono', monospace; color: #9A9DA5; font-size: 12px">~/Library/Application Support/Shelf/library.db</span>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-weight: 500">Export notes &amp; tags (CSV)</button>
+          <button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #2C2F36; background: #1E2025; color: #E6E7EA; font: inherit; font-weight: 500">Rebuild library</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1680}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

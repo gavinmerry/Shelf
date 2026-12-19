@@ -1,0 +1,54 @@
+# Fixtures
+
+Real Ableton Live projects used as test inputs. **Do not modify these files.** Copy a fixture to a temp folder before running anything that writes.
+
+## `Triple Point - UKG Idea 2/`
+
+A small test project from the user's Mac, saved in **Ableton Live 12.4.17**. It was zipped *without* Collect All and Save, so its library samples are referenced, not included.
+
+### Folder contents
+- `Triple Point - UKG Idea 2.als`: the current set
+- `Backup/`: 4 Live auto-backups named `post_ben_ufo [YYYY-MM-DD HHMMSS].als` (the set's old name)
+- `Samples/Processed/Crop/`: 5 Live Crop Sample files (+ `.asd` analysis files)
+- `Samples/Processed/Stems/`: 1 stem-separated vocal (+ `.asd`), **not referenced** by the current set
+- `Ableton Project Info/`: empty
+- `Icon`: macOS custom folder icon file (0 bytes)
+- `.MAKID/project-data.json`: written by another app (MAKID). Shelf must ignore it; it stays here as a realistic "unknown dot-folder" case.
+- No bounces
+
+### Expected values for the current set
+
+| Field | Expected |
+|---|---|
+| Creator | `Ableton Live 12.4.17` (MinorVersion `12.0_12402`) |
+| Tempo | 139.5 |
+| Time signature | 201 → 4/4 |
+| Key | `InKey` = true, Root = 0, Name = 0 → C (scale index 0, presumably Major; test project, so this key isn't musically meaningful) |
+| Tracks | 9: 5 audio, 2 MIDI, 2 return (no group tracks) |
+| Scenes | 8 |
+| Clips | 7 session clips; 3 arrangement clips (excluding the 1 MIDI clip in `GroovePool`); arrangement ends at beat 112 (≈ 48.2 s at 139.5 BPM). Expect "Session idea · 8 scenes". |
+| Plugins | Phase Plant (VST3, on MIDI track "7-Phase Plant"), EchoBoy (VST3, on return "A-Reverb \| EchoBoy"), FASTERMASTER (VST3, on Main), Pro-Q 3 (AU, FabFilter, inside the "DRUMS" Drum Rack chain) |
+| Sample references | 12 `SampleRef`s → **10 unique** files |
+| In project (`RelativePathType` 3) | 5 Crop files, all **present** in the repo |
+| User Library (`RelativePathType` 6) | 5 files under `Samples/Splice/…`, all **absent** in the repo → **5 missing** when the User Library root is a test folder |
+| Non-sample FileRefs | 10 preset references (AU preset cache, Reverb/Delay/Limiter presets, including `/Users/nsh/…`). These must **not** count as samples or as missing. |
+| Unused project files | `Samples/Processed/Stems/RKU_RTJ5_70_songstarter_loop_tape_watch_me_vocal_top [2026-10-23 224128] (Vocals).wav` |
+
+### Expected version history (backups + current, oldest first)
+
+| File | Live | Tracks | Plugins |
+|---|---|---|---|
+| `post_ben_ufo [2026-10-26 210033].als` | 12.4.6 | 22 | Phase Plant, Serum 2 |
+| `post_ben_ufo [2026-12-18 130836].als` | 12.4.6 | 22 | Phase Plant, Serum 2 |
+| `post_ben_ufo [2026-12-19 193732].als` | 12.4.17 | 9 | Phase Plant |
+| `post_ben_ufo [2026-12-19 193753].als` | 12.4.17 | 9 | EchoBoy, Phase Plant, Pro-Q 3 |
+| `Triple Point - UKG Idea 2.als` | 12.4.17 | 9 | EchoBoy, FASTERMASTER, Phase Plant, Pro-Q 3 |
+
+Tempo is 139.5 throughout. Unique samples are 11 in the October/18 Dec versions and 10 after.
+
+### Gotchas this fixture covers
+- Backups named after an old set name: group by folder, not by name.
+- Absolute paths contain `/Users/gavinmerry/…`: inject roots in tests, don't rely on them.
+- Preset FileRefs pointing at another person's machine: ignore them.
+- A groove clip in `GroovePool` that looks like an arrangement MIDI clip.
+- Plugins nested inside a Drum Rack.
