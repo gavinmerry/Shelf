@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "Shelf",
+  "project_id": "d3cb62b1-e1a3-419d-9640-7d65c2cb38d0"
+}
