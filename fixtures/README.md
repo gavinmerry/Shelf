@@ -11,8 +11,8 @@ A small test project from the user's Mac, saved in **Ableton Live 12.4.17**. It 
 - `Backup/`: 4 Live auto-backups named `post_ben_ufo [YYYY-MM-DD HHMMSS].als` (the set's old name)
 - `Samples/Processed/Crop/`: 5 Live Crop Sample files (+ `.asd` analysis files)
 - `Samples/Processed/Stems/`: 1 stem-separated vocal (+ `.asd`), **not referenced** by the current set
-- `Ableton Project Info/`: empty
-- `Icon`: macOS custom folder icon file (0 bytes)
+- `Ableton Project Info/`: **not present in the repo.** It was empty in the original project and git cannot store an empty directory. So this fixture exercises only the fallback half of the project-detection rule (DESIGN.md §4.1: a `.als` with no `Ableton Project Info/` ancestor makes its parent folder the project). Cover the primary rule with a temp folder built in the test — do not add files to the fixture.
+- `Icon`: macOS custom folder icon file (0 bytes, name has **no** trailing carriage return; the icon lived in a resource fork that git dropped)
 - `.MAKID/project-data.json`: written by another app (MAKID). Shelf must ignore it; it stays here as a realistic "unknown dot-folder" case.
 - No bounces
 
@@ -27,7 +27,7 @@ A small test project from the user's Mac, saved in **Ableton Live 12.4.17**. It 
 | Tracks | 9: 5 audio, 2 MIDI, 2 return (no group tracks) |
 | Scenes | 8 |
 | Clips | 7 session clips; 3 arrangement clips (excluding the 1 MIDI clip in `GroovePool`); arrangement ends at beat 112 (≈ 48.2 s at 139.5 BPM). Expect "Session idea · 8 scenes". |
-| Plugins | Phase Plant (VST3, on MIDI track "7-Phase Plant"), EchoBoy (VST3, on return "A-Reverb \| EchoBoy"), FASTERMASTER (VST3, on Main), Pro-Q 3 (AU, FabFilter, inside the "DRUMS" Drum Rack chain) |
+| Plugins | Phase Plant (VST3, on MIDI track "7-Phase Plant"), EchoBoy (VST3, on return "A-Reverb \| EchoBoy"), FASTERMASTER (VST3, on `LiveSet/MainTrack`), Pro-Q 3 (AU, FabFilter, on the "DRUMS" track — a **sibling** of the Drum Rack in that track's top-level `Devices`, *not* inside it) |
 | Sample references | 12 `SampleRef`s → **10 unique** files |
 | In project (`RelativePathType` 3) | 5 Crop files, all **present** in the repo |
 | User Library (`RelativePathType` 6) | 5 files under `Samples/Splice/…`, all **absent** in the repo → **5 missing** when the User Library root is a test folder |
@@ -48,7 +48,10 @@ Tempo is 139.5 throughout. Unique samples are 11 in the October/18 Dec versions 
 
 ### Gotchas this fixture covers
 - Backups named after an old set name: group by folder, not by name.
-- Absolute paths contain `/Users/gavinmerry/…`: inject roots in tests, don't rely on them.
+- Absolute paths contain `/Users/gavinmerry/…`: inject roots in tests, don't rely on them. **Inject the file-existence check too** — on the developer's Mac all ten absolute paths really exist, so a test that only injects roots sees 0 missing instead of 5.
 - Preset FileRefs pointing at another person's machine: ignore them.
 - A groove clip in `GroovePool` that looks like an arrangement MIDI clip.
-- Plugins nested inside a Drum Rack.
+- **Samples nested inside a Drum Rack**: 5 of the 12 sample refs hang off `DrumCell > UserSample`, not off any clip, so a clip-only walk misses every sample that is actually present.
+- A plugin on `LiveSet/MainTrack`, which is a sibling of `Tracks` — a `Tracks`-only walk misses FASTERMASTER.
+
+Not covered here, so don't assume the parser handles them: grouped tracks, frozen/comped tracks, a plugin nested inside a rack, VST2, Core Library/Pack samples, and Live 10/11 sets.

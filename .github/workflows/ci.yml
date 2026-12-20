@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: ShelfCore (swift test)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: Versions
+        run: swift --version && xcodebuild -version
+      - name: Build
+        working-directory: ShelfCore
+        run: swift build
+      - name: Test
+        working-directory: ShelfCore
+        run: swift test
+
+  app:
+    name: Shelf.app (xcodebuild)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: Versions
+        run: swift --version && xcodebuild -version
+      - name: Build and test
+        run: |
+          xcodebuild \
+            -project Shelf.xcodeproj \
+            -scheme Shelf \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            test
+      - name: Fail if the project file changed
+        run: git diff --exit-code -- Shelf.xcodeproj

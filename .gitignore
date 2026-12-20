@@ -16,6 +16,7 @@ node_modules/
 .swiftpm/
 
 # Xcode
+build/
 DerivedData/
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/

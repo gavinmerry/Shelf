@@ -6,8 +6,8 @@ Source: user-supplied zip, Live 12.4.17 on macOS. Notes for DESIGN.md / Claude C
 - `<Project>/<Set>.als` — current set (gzip-compressed XML, ~470 KB → 1.9 MB XML)
 - `<Project>/Backup/<old set name> [YYYY-MM-DD HHMMSS].als` — Live auto-backups. Named after the set's name *at the time* (here `post_ben_ufo`, the set was later renamed), so group versions by project folder, never by set name.
 - `<Project>/Samples/Processed/Crop/…wav` — created by Live's Crop Sample; `Samples/Processed/Stems/… (Vocals).wav` — created by Live 12 stem separation. Each has a `.asd` analysis file next to it.
-- `<Project>/Ableton Project Info/` — empty in this project. Don't rely on its contents; its presence marks a project folder.
-- `<Project>/Icon\r` — macOS custom folder icon (0 bytes, name ends in carriage return). Preserve or skip safely when zipping.
+- `<Project>/Ableton Project Info/` — empty in this project. Don't rely on its contents; its presence marks a project folder. (It is absent from the repo copy: git cannot store an empty directory.)
+- `<Project>/Icon` — macOS custom folder icon (0 bytes). The repo copy's name has **no** trailing carriage return, and the icon data lived in a resource fork that git dropped. Preserve or skip safely when zipping.
 - `<Project>/.MAKID/project-data.json` — written by another project-manager app (MAKID). Our app must not depend on it, must not write its own data into project folders, and must leave unknown dot-folders alone.
 - No bounces in the project folder: bounce discovery must also look elsewhere (user's export folder — to confirm).
 
@@ -15,25 +15,31 @@ Source: user-supplied zip, Live 12.4.17 on macOS. Notes for DESIGN.md / Claude C
 `<Ableton MajorVersion="5" MinorVersion="12.0_12402" Creator="Ableton Live 12.4.17" …>`
 
 ## Tempo, time signature, key
-- Tempo: `LiveSet/MainTrack//Tempo/Manual@Value` (Live 12 uses `MainTrack`; older sets use `MasterTrack`). Here 139.5.
-- Time signature: `LiveSet/MainTrack//TimeSignature/Manual@Value` = 201 → numerator = v % 99 + 1 = 4, denominator = 2^(v // 99) = 4.
-- Key: `LiveSet/ScaleInformation/Root@Value` (0 = C … 11 = B) and `ScaleInformation/Name@Value` (a numeric index in Live 12, here 0), plus `LiveSet/InKey@Value` (true here). Only show a key when `InKey` is true. Name index → scale name mapping still needs confirming (0 is presumably Major).
+- Tempo: `LiveSet/MainTrack/DeviceChain/Mixer/Tempo/Manual@Value` (Live 12 uses `MainTrack`; older sets use `MasterTrack`). Here 139.5. **Trap:** the 8 `LiveSet/Scenes/Scene/Tempo` elements carry a value directly as `@Value` (120 here, `IsTempoEnabled=false`); the master tempo has no `@Value` and keeps its value in the `Manual` child. A `//Tempo/@Value` search returns the wrong number 8 times and misses the right one.
+- Time signature: `LiveSet/MainTrack/DeviceChain/Mixer/TimeSignature/Manual@Value` = 201 → numerator = v % 99 + 1 = 4, denominator = 2^(v // 99) = 4. Integer division — float gives 4.08. Clip-level `TimeSignature` elements use a different, unencoded shape and must be skipped.
+- Key: `LiveSet/ScaleInformation/Root@Value` (0 = C … 11 = B) and `ScaleInformation/Name@Value` (a numeric index in Live 12, here 0), plus `LiveSet/InKey@Value` (true here). Only show a key when `InKey` is true. **Anchor `ScaleInformation` as a direct child of `LiveSet`** — there are 13 more, one per clip. The index → scale name table is now resolved; see DESIGN.md §4.3.
+- Root attributes: `MinorVersion` is identical (`12.0_12402`) for 12.4.6 and 12.4.17 sets. Only `Creator` distinguishes point releases.
 
 ## Tracks
 `LiveSet/Tracks/*` children: `MidiTrack`, `AudioTrack`, `GroupTrack`, `ReturnTrack`. Name in `Name/EffectiveName@Value`. Devices in `DeviceChain/DeviceChain/Devices/*` (e.g. `DrumGroupDevice`, `PluginDevice`, `AuPluginDevice`, `Reverb`, `Delay`). Devices nest (plugins inside Drum Racks), so scan recursively.
 
 ## Plugins
-- VST3: `Vst3PluginInfo/Name@Value` (+ `Uid`, `DeviceType`) inside `PluginDevice`. Seen: Phase Plant, EchoBoy, FASTERMASTER.
-- AU: `AuPluginInfo/Name@Value` and `Manufacturer@Value`, plus `ComponentType/SubType/Manufacturer` four-char codes (exact match against installed AUs), inside `AuPluginDevice`. Seen: Pro-Q 3 (FabFilter).
+- A device is a third-party plugin **iff it has a `PluginDesc` child**. `Reverb`, `Delay`, `Limiter`, `DrumGroupDevice` and `DrumCell` have none.
+- VST3: `Vst3PluginInfo/Name@Value` (+ `Uid`, `DeviceType`) inside `PluginDevice`. Seen: Phase Plant, EchoBoy, FASTERMASTER. `Uid` appears **twice** per plugin (once under `Preset/Vst3Preset`) — take the direct child.
+- AU: `AuPluginInfo/Name@Value` and `Manufacturer@Value`, plus `ComponentType/SubType/Manufacturer` four-char codes (exact match against installed AUs), inside `AuPluginDevice`. Seen: Pro-Q 3 (FabFilter). Codes are **signed Int32** — `1635085670` = `0x61756D66` = `aumf`. Use `UInt32(bitPattern:)`; `Uid` fields go negative.
 - VST2: `VstPluginInfo/PlugName@Value` (none in this set).
+- **Correction:** Pro-Q 3 is a *sibling* of `DrumGroupDevice` in the DRUMS track's top-level `Devices`, not inside the rack. This set contains no plugin nested in a rack. FASTERMASTER sits on `LiveSet/MainTrack`, a sibling of `Tracks`.
+- The 12.4.6 backup holds Serum 2 as two separate `PluginDevice` elements — de-duplicate by (name, uid).
 
 ## Samples — the important part
-Only `SampleRef/FileRef` counts as a sample. Each FileRef has: `RelativePathType`, `RelativePath`, `Path` (absolute), `Type`, `LivePackName`, `LivePackId`, `OriginalFileSize`, `OriginalCrc`, `SourceHint`.
+Only a `FileRef` whose **immediate parent** is `SampleRef` counts as a sample (allowlist the parent; the preset refs nest their `FileRef` two levels below the wrapper, so an element-name blocklist never matches). In this set: 22 `FileRef`s, 12 samples → 10 unique files, 10 non-samples. **5 of the 12 live in the Drum Rack device tree** (`DrumGroupDevice > Branches > DrumBranch > DeviceChain > MidiToAudioDeviceChain > Devices > DrumCell > UserSample > Value > SampleRef`), not in any clip — a clip-only walk finds none of the files that are actually present. Both `<SampleRef>` and `<SampleRef Id="0">` occur. Each FileRef has: `RelativePathType`, `RelativePath`, `Path` (absolute), `Type`, `LivePackName`, `LivePackId`, `OriginalFileSize`, `OriginalCrc`, `SourceHint`.
 - `RelativePathType 3` = relative to the project folder (`Samples/Processed/Crop/…`).
 - `RelativePathType 6` = relative to the User Library (`Samples/Splice/…` → `~/Music/Ableton/User Library/Samples/Splice/…`). This is the user's main sample library (Splice downloads).
 - Same sample can be referenced several times (one file used 3×): de-duplicate by path.
-- `OriginalFileSize` + `OriginalCrc` make relinking moved/renamed samples possible: search candidate files by size, then confirm by CRC.
-- Resolve order: `Path` → project folder + `RelativePath` (type 3) → User Library + `RelativePath` (type 6).
+- `OriginalFileSize` matches the file on disk exactly. **`OriginalCrc` is NOT a CRC-32** — it is a 16-bit value that could not be reproduced with CRC-16/ARC or CRC-16/CCITT over the whole file or the first 1k/4k/16k. Relink-by-CRC is therefore not implementable; treat the value as opaque.
+- Resolve order (**corrected**, see DESIGN.md §4.8): project folder + `RelativePath` (type 3) → User Library + `RelativePath` (type 6) → absolute `Path` last. The absolute path points at the original project tree, which is the wrong tree once a project has been moved or copied.
+- `RelativePath` is a flat attribute in Live 12; the legacy nested `PathElement` form does not appear.
+- `SourceHint` carries `splice:<uuid>` for Splice downloads, and is empty for Live-made files.
 
 **Ignore other FileRefs**: presets (`FilePresetRef`, `AbletonDefaultPresetRef`, `OriginalFileRef`) point at caches, the Live app bundle and even other people's machines (`/Users/nsh/…Live 11 Core Library…` from a pack author). Treating them as samples would flag false "missing" files.
 

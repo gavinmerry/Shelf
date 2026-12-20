@@ -1,0 +1,145 @@
+import SwiftUI
+
+/// An inline search field for places that are not the window toolbar. Prefer
+/// `.searchable(placement: .toolbar)` for the Library's global search; use this
+/// for in-panel searches such as "Search archived…".
+struct ShelfSearchField: View {
+    @Binding private var text: String
+    private let prompt: String
+    private let label: String
+    private let height: CGFloat
+    private let onSubmit: (() -> Void)?
+
+    @FocusState private var isFocused: Bool
+
+    init(
+        text: Binding<String>,
+        prompt: String,
+        label: String = "Search",
+        height: CGFloat = ShelfMetrics.Height.control,
+        onSubmit: (() -> Void)? = nil
+    ) {
+        self._text = text
+        self.prompt = prompt
+        self.label = label
+        self.height = height
+        self.onSubmit = onSubmit
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(ShelfColor.muted)
+                .accessibilityHidden(true)
+
+            TextField(
+                label,
+                text: $text,
+                prompt: Text(prompt).foregroundStyle(ShelfColor.muted)
+            )
+            .textFieldStyle(.plain)
+            .labelsHidden()
+            .shelfFont(.body)
+            .foregroundStyle(ShelfColor.text)
+            .focused($isFocused)
+            .onSubmit { onSubmit?() }
+
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                    isFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(ShelfColor.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: height)
+        .background(
+            RoundedRectangle(cornerRadius: ShelfMetrics.Radius.control, style: .continuous)
+                .fill(ShelfColor.raised)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: ShelfMetrics.Radius.control, style: .continuous)
+                .strokeBorder(isFocused ? ShelfColor.accent : ShelfColor.controlBorder, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { isFocused = true }
+        .accessibilityLabel(label)
+    }
+}
+
+/// `#1E2025` text container with the control border — notes, descriptions.
+struct ShelfTextArea: View {
+    @Binding private var text: String
+    private let prompt: String?
+    private let minHeight: CGFloat
+
+    @FocusState private var isFocused: Bool
+
+    init(text: Binding<String>, prompt: String? = nil, minHeight: CGFloat = 64) {
+        self._text = text
+        self.prompt = prompt
+        self.minHeight = minHeight
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if text.isEmpty, let prompt {
+                Text(prompt)
+                    .shelfFont(.body)
+                    .foregroundStyle(ShelfColor.muted)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 10)
+                    .allowsHitTesting(false)
+            }
+            TextEditor(text: $text)
+                .scrollContentBackground(.hidden)
+                .shelfFont(.body)
+                .foregroundStyle(ShelfColor.text)
+                .focused($isFocused)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 6)
+        }
+        .frame(minHeight: minHeight, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: ShelfMetrics.Radius.control, style: .continuous)
+                .fill(ShelfColor.raised)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: ShelfMetrics.Radius.control, style: .continuous)
+                .strokeBorder(isFocused ? ShelfColor.accent : ShelfColor.controlBorder, lineWidth: 1)
+        )
+    }
+}
+
+#Preview("Search and text") {
+    SearchPreviewHost()
+        .padding(20)
+        .shelfTheme()
+        .frame(width: 460)
+}
+
+private struct SearchPreviewHost: View {
+    @State private var empty = ""
+    @State private var filled = "night bus"
+    @State private var notes = "Kick too boomy at 1:40 drop. Try sidechain on the pad."
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ShelfSearchField(
+                text: $empty,
+                prompt: "Search projects, plugins, samples, notes\(ShelfGlyph.ellipsis)",
+                label: "Search projects"
+            )
+            ShelfSearchField(text: $filled, prompt: "Search archived\(ShelfGlyph.ellipsis)", height: ShelfMetrics.Height.chip)
+            ShelfSectionLabel("Notes")
+            ShelfTextArea(text: $notes, prompt: "Add a note\(ShelfGlyph.ellipsis)")
+        }
+    }
+}
