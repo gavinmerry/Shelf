@@ -255,6 +255,24 @@ struct AudioUnitRegistryTests {
         for plugin in result.plugins where plugin.format != .audioUnit {
             #expect(plugin.bundlePath != nil)
         }
-        #expect(result.plugins(ofFormat: .audioUnit).contains { $0.bundlePath != nil })
+
+        // The registry-to-bundle join can only be asserted where a bundle exists to join to.
+        // A CI runner has Apple's built-in units in the registry and no .component bundles at
+        // all, so demanding a joined path there fails for reasons that say nothing about us.
+        if hasInstalledAudioUnitBundles {
+            #expect(result.plugins(ofFormat: .audioUnit).contains { $0.bundlePath != nil })
+        }
+    }
+
+    private var hasInstalledAudioUnitBundles: Bool {
+        let roots = [
+            URL(fileURLWithPath: "/Library/Audio/Plug-Ins/Components"),
+            URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Library/Audio/Plug-Ins/Components"),
+        ]
+        return roots.contains { root in
+            let contents = try? FileManager.default.contentsOfDirectory(
+                at: root, includingPropertiesForKeys: nil)
+            return contents?.contains { $0.pathExtension == "component" } ?? false
+        }
     }
 }
