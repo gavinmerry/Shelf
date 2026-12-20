@@ -15,6 +15,8 @@ struct LibraryTable: View {
     @Binding var sortOrder: [KeyPathComparator<LibraryRow>]
     let onPlay: (LibraryRow) -> Void
 
+    @FocusState private var isFocused: Bool
+
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("") { row in
@@ -82,6 +84,11 @@ struct LibraryTable: View {
             .width(120)
         }
         .tableStyle(.inset)
+        // The table has to hold focus for the arrow keys to walk the list. Without this the
+        // sidebar takes the focus ring and a click selects a row but leaves the keyboard behind.
+        .focused($isFocused)
+        .defaultFocus($isFocused, true)
+        .onChange(of: selection) { _, _ in isFocused = true }
         .scrollContentBackground(.hidden)
         .background(ShelfColor.background)
     }

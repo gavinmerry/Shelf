@@ -70,7 +70,8 @@ struct ShelfSearchField: View {
         )
         .contentShape(Rectangle())
         .onTapGesture { isFocused = true }
-        .accessibilityLabel(label)
+        // Deliberately not .accessibilityLabel on the container: that relabels the children too,
+        // so the clear button announced itself as "Search". The field carries its own label.
     }
 }
 

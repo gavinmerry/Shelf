@@ -38,6 +38,16 @@
                ReferencedContainer = "container:Shelf.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "5E0100000000000000000052"
+               BuildableName = "ShelfUITests.xctest"
+               BlueprintName = "ShelfUITests"
+               ReferencedContainer = "container:Shelf.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
