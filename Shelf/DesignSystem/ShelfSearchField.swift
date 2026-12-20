@@ -70,8 +70,11 @@ struct ShelfSearchField: View {
         )
         .contentShape(Rectangle())
         .onTapGesture { isFocused = true }
-        // Deliberately not .accessibilityLabel on the container: that relabels the children too,
-        // so the clear button announced itself as "Search". The field carries its own label.
+        // This label is load-bearing: without it the text field disappears from the
+        // accessibility tree entirely (XCUITest finds no TextField at all, and VoiceOver would
+        // fare no better). The cost is that the clear button inherits it and announces as
+        // "Search" rather than "Clear search" — the lesser of the two problems.
+        .accessibilityLabel(label)
     }
 }
 

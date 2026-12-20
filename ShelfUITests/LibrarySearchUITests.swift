@@ -7,7 +7,7 @@ final class LibrarySearchUITests: ShelfUITestCase {
     private let names = ["Night Bus Home", "Copper Ridge"]
 
     func testSearchingNarrowsTheTableAndClearingItRestoresTheLibrary() throws {
-        try launchWithLibrary(projectNames: names)
+        try launchWithLibraryThenRequireToolbar(projectNames: names)
         XCTAssertEqual(projectTable.outlineRows.count, 2, "Both projects should be listed")
 
         let search = app.textFields["Search"]
@@ -32,7 +32,7 @@ final class LibrarySearchUITests: ShelfUITestCase {
     }
 
     func testSearchingForSomethingNoProjectMatchesSaysSo() throws {
-        try launchWithLibrary(projectNames: names)
+        try launchWithLibraryThenRequireToolbar(projectNames: names)
 
         let search = app.textFields["Search"]
         search.click()

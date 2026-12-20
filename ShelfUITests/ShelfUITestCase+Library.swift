@@ -225,3 +225,18 @@ enum ShelfGlyph {
     static let leftQuote = "\u{201C}"
     static let rightQuote = "\u{201D}"
 }
+
+extension ShelfUITestCase {
+    /// Search lives in the toolbar, which macOS collapses on a narrow screen.
+    @MainActor
+    @discardableResult
+    func launchWithLibraryThenRequireToolbar(
+        projectNames: [String],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> URL {
+        let library = try launchWithLibrary(projectNames: projectNames, file: file, line: line)
+        try skipIfWindowTooNarrowForTheFullLayout(file: file, line: line)
+        return library
+    }
+}

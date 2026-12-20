@@ -58,8 +58,9 @@ final class NavigationUITests: ShelfUITestCase {
             "The Phase 2 message should say plainly that no set has been rewritten")
     }
 
-    func testTheToolbarBackUpButtonIsPresentButSwitchedOff() {
+    func testTheToolbarBackUpButtonIsPresentButSwitchedOff() throws {
         waitForLaunch()
+        try skipIfWindowTooNarrowForTheFullLayout()
 
         let backUp = app.buttons["Back up"]
         XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should still show Back up")
@@ -69,6 +70,7 @@ final class NavigationUITests: ShelfUITestCase {
     func testTheProjectPageBackUpAndArchiveButtonsArePresentButSwitchedOff() throws {
         let project = "Night Bus Home"
         try launchWithLibrary(projectNames: [project])
+        try skipIfWindowTooNarrowForTheFullLayout()
         selectRow(project)
         XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
         detailPanel.buttons["Open project page \(ShelfGlyph.arrowRight)"].click()

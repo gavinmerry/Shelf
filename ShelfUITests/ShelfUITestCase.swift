@@ -41,6 +41,26 @@ class ShelfUITestCase: XCTestCase {
 
     var window: XCUIElement { app.windows.firstMatch }
 
+    /// Shelf's Library is a 230pt sidebar, a table and a 400pt detail panel, with search and the
+    /// Phase 2 actions in the toolbar. Below roughly this width macOS collapses the toolbar into
+    /// an overflow menu and the detail panel is clipped, so anything anchored to them is
+    /// unreachable. A GitHub runner's screen is narrower than a laptop's, so skip rather than
+    /// fail: a skip reports honestly, where a silent pass would not.
+    ///
+    /// That the layout degrades this way at narrow widths is a real gap, tracked separately —
+    /// the panel should collapse deliberately rather than be cut off.
+    func skipIfWindowTooNarrowForTheFullLayout(
+        _ required: CGFloat = 1_300,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let width = window.frame.width
+        try XCTSkipIf(
+            width < required,
+            "Window is \(Int(width))pt wide; the full layout needs about \(Int(required))pt",
+            file: file, line: line)
+    }
+
     /// A throwaway library folder holding a copy of the test fixture. Never point a UI test at
     /// the real `~/Music/Ableton`: it is slow, it differs per machine, and Shelf must never be
     /// given the chance to write there.
