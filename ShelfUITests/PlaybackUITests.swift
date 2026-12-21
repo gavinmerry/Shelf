@@ -38,9 +38,19 @@ final class PlaybackUITests: ShelfUITestCase {
         // Long enough for several realtime tap callbacks: the crash hit on the first one.
         // Foreground vs background does not matter — the runner may hold focus — only that the
         // process is still alive, which it was not before the fix.
+        // Long enough for several realtime tap callbacks: the crash hit on the first one.
         Thread.sleep(forTimeInterval: 3)
         XCTAssertNotEqual(app.state, .notRunning, "Shelf crashed during playback")
         XCTAssertTrue(window.exists, "The window should still be there")
+
+        // And the waveform has to actually arrive. Asserting only that the spinner went away
+        // would pass vacuously, because the idle slot is Color.clear — no spinner, no waveform.
+        XCTAssertTrue(
+            app.descendants(matching: .any)["Waveform"].waitForExistence(timeout: 60),
+            "The waveform never appeared")
+        XCTAssertFalse(
+            app.descendants(matching: .any)["Measuring this bounce"].exists,
+            "Still measuring after the waveform appeared")
     }
 
     /// A second of quiet 44.1 kHz stereo, so the engine has something real to render. Generated

@@ -30,5 +30,16 @@ final class RealLibraryPlaybackUITests: ShelfUITestCase {
         Thread.sleep(forTimeInterval: 5)
         XCTAssertNotEqual(app.state, .notRunning, "Shelf crashed playing a real bounce")
         XCTAssertTrue(window.exists, "The window should still be there")
+
+        // Assert the waveform actually arrives. Checking only that the spinner went away passes
+        // vacuously: the idle slot is Color.clear, which has no spinner and no waveform either.
+        let waveform = app.descendants(matching: .any)["Waveform"]
+        XCTAssertTrue(
+            waveform.waitForExistence(timeout: 60),
+            "The waveform never appeared — analysis runs at ~1000x realtime, so it should be "
+                + "near-instant")
+        XCTAssertFalse(
+            app.descendants(matching: .any)["Measuring this bounce"].exists,
+            "Still measuring after the waveform appeared")
     }
 }

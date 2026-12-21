@@ -66,7 +66,10 @@ final class BounceAnalysisStore {
 
     func state(for url: URL?) -> BounceAnalysisState {
         guard let url else { return .idle }
-        return states[url] ?? .analysing
+        // A URL the store has never seen is idle, not measuring. Defaulting to `.analysing`
+        // showed a spinner that nothing could ever resolve, and hid the fact that analysis had
+        // not been started at all — the UI looked busy while doing nothing.
+        return states[url] ?? .idle
     }
 
     func analyzed(_ url: URL?) -> AnalyzedBounce? {
