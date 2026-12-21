@@ -116,12 +116,25 @@ extension ShelfUITestCase {
 
     func row(_ name: String) -> XCUIElement { projectTable.staticTexts[name] }
 
+    /// Clicks the row and waits until it is actually the selected one.
+    ///
+    /// A single click is not enough: rows reflow while the first scan finishes writing, so on a
+    /// slow machine a click can land on a row that then moves out from under it. Retrying
+    /// against the real condition is deterministic, where a longer sleep only hides the race.
     func selectRow(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let label = row(name)
         XCTAssertTrue(
-            label.waitForExistence(timeout: 30),
+            label.waitForExistence(timeout: 60),
             "No row for \(name)", file: file, line: line)
-        label.click()
+
+        let deadline = Date().addingTimeInterval(30)
+        repeat {
+            if label.isHittable { label.click() }
+            if isRowSelected(name) { return }
+            Thread.sleep(forTimeInterval: 0.4)
+        } while Date() < deadline
+
+        XCTFail("Clicking the row for \(name) never selected it", file: file, line: line)
     }
 
     /// True when the row carrying this name is the selected one.

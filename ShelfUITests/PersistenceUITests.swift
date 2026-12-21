@@ -110,10 +110,18 @@ final class PersistenceUITests: ShelfUITestCase {
         let stars = detailPanel.descendants(matching: .any)
             .matching(identifier: "Rating").firstMatch
         XCTAssertTrue(stars.waitForExistence(timeout: 10), "The panel should offer a star rating")
-        stars.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
-        waitUntil("Clicking the fifth star should rate the project 5") {
-            self.storedRatings()[self.project] == 5
-        }
+        // Retry rather than click once: on a loaded machine the panel can still be settling, and
+        // a hit on the fifth star is a small target. The condition is the stored rating itself.
+        let deadline = Date().addingTimeInterval(30)
+        repeat {
+            stars.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
+            if storedRatings()[project] == 5 { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+
+        XCTAssertEqual(
+            storedRatings()[project], 5,
+            "Clicking the fifth star should rate the project 5")
 
         relaunch()
         XCTAssertTrue(row(project).waitForExistence(timeout: 60))
