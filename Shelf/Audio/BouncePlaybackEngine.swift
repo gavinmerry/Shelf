@@ -294,9 +294,14 @@ final class BouncePlaybackEngine {
     private func installTap() {
         guard !tapInstalled else { return }
         let meter = self.meter
-        player.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil) { buffer, _ in
+        // AVFAudio calls this on its realtime queue. Written inline in a @MainActor method the
+        // closure inherits that isolation, and the concurrency runtime traps on the very first
+        // buffer (_dispatch_assert_queue_fail). @Sendable makes it nonisolated, which is what a
+        // realtime callback has to be — the same trap DESIGN.md §4.1 records for FSEvents.
+        let tap: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in
             meter.ingest(buffer)
         }
+        player.installTap(onBus: 0, bufferSize: Self.tapFrames, format: nil, block: tap)
         tapInstalled = true
     }
 
