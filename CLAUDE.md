@@ -1,9 +1,5 @@
 # Working on Shelf
 
-- **New session? Read `docs/handover.md` first.** Current state, measured numbers, the decisions
-  already made, and the traps that have already cost a day. It is a dated snapshot — verify
-  anything load-bearing rather than trusting it.
-
 - **Read `DESIGN.md` first.** It is the source of truth for behaviour, and the principles in §1 are hard rules (never write into project folders, never overwrite, warn about missing samples but don't search for them, destinations are plain folders).
 - **Look at `design/screens/*.png`** before building a screen. Use `design/source/*.dc.html` for exact colours, spacing and wording. Build native SwiftUI that matches the look and follows macOS conventions; don't port the HTML.
 - **Platform:** macOS 14+, Swift + SwiftUI. Put logic in the `ShelfCore` Swift package (no AppKit or SwiftUI imports) and UI in the app target.
