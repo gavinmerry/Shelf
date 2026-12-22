@@ -1,0 +1,255 @@
+import XCTest
+
+/// The repository, found from this file so the tests work from any checkout.
+private let repositoryRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+
+private let fixtureProject = repositoryRoot
+    .appendingPathComponent("fixtures/Triple Point - UKG Idea 2", isDirectory: true)
+
+private let fixtureSetName = "Triple Point - UKG Idea 2.als"
+
+// MARK: - Seeding a library
+
+@MainActor
+extension ShelfUITestCase {
+    /// A throwaway library folder holding one copy of the fixture project per name. The name
+    /// Shelf shows is the project folder's name, so this is how a test gets several distinct
+    /// rows without inventing a second Live set.
+    func makeLibrary(
+        projectNames: [String],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> URL {
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: fixtureProject.path),
+            "Fixture missing at \(fixtureProject.path)", file: file, line: line)
+
+        let library = sandboxURL.appendingPathComponent("Library", isDirectory: true)
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        for name in projectNames {
+            try FileManager.default.copyItem(
+                at: fixtureProject,
+                to: library.appendingPathComponent(name, isDirectory: true))
+        }
+        return library
+    }
+
+    /// Seeds a library and launches against it. Returns once its projects are in the table.
+    @discardableResult
+    func launchWithLibrary(
+        projectNames: [String],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> URL {
+        let library = try makeLibrary(projectNames: projectNames, file: file, line: line)
+        app.launchEnvironment["SHELF_LIBRARY_FOLDER"] = library.path
+        waitForLaunch(file: file, line: line)
+        for name in projectNames {
+            XCTAssertTrue(
+                projectTable.staticTexts[name].waitForExistence(timeout: 90),
+                "The seeded project \(name) never appeared in the library table",
+                file: file, line: line)
+        }
+        return library
+    }
+
+    /// Makes the fixture's five User Library samples unfindable, deterministically.
+    ///
+    /// The fixture references each of them twice: a `RelativePath` under the User Library root,
+    /// and an absolute `Path` under the developer's own `~/Music/Ableton`. Both really exist on
+    /// the Mac the fixture came from, so there the app resolves them and reports nothing missing,
+    /// while a clean CI runner reports five. Rewriting the one path component both references
+    /// share, in the test's own copy, is what makes "5 missing" true on every machine.
+    ///
+    /// The set is written back as plain XML, which `.als` parsing accepts.
+    func breakUserLibrarySampleReferences(
+        inProjectAt project: URL,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let set = project.appendingPathComponent(fixtureSetName)
+        let xml = try gunzippedXML(at: set)
+        let broken = xml.replacingOccurrences(
+            of: "Samples/Splice/",
+            with: "Samples/Splice-\(UUID().uuidString)/")
+        XCTAssertNotEqual(
+            broken, xml,
+            "The fixture no longer references Samples/Splice, so this test is no longer forcing "
+                + "samples to go missing", file: file, line: line)
+        try broken.write(to: set, atomically: true, encoding: .utf8)
+    }
+
+    private func gunzippedXML(at url: URL) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/gunzip")
+        process.arguments = ["-c"]
+        process.standardInput = try FileHandle(forReadingFrom: url)
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        // Drain before waiting: a 2 MB set fills the pipe buffer, which would deadlock a wait.
+        let data = try output.fileHandleForReading.readToEnd() ?? Data()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, let xml = String(data: data, encoding: .utf8) else {
+            throw ShelfUITestError.couldNotReadSet(url.lastPathComponent)
+        }
+        return xml
+    }
+}
+
+// MARK: - Finding things on screen
+
+@MainActor
+extension ShelfUITestCase {
+    /// The Library table. Identified by the play button every row carries, because the table
+    /// itself has no accessibility label and index order is not a promise.
+    var projectTable: XCUIElement {
+        app.outlines.containing(.button, identifier: "play.fill").firstMatch
+    }
+
+    var sidebar: XCUIElement { app.outlines["Library sections"] }
+
+    /// The detail panel for the selected row.
+    var detailPanel: XCUIElement { app.scrollViews["Selected project"] }
+
+    func row(_ name: String) -> XCUIElement { projectTable.staticTexts[name] }
+
+    /// Clicks the row and waits until it is actually the selected one.
+    ///
+    /// A single click is not enough: rows reflow while the first scan finishes writing, so on a
+    /// slow machine a click can land on a row that then moves out from under it. Retrying
+    /// against the real condition is deterministic, where a longer sleep only hides the race.
+    func selectRow(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let label = row(name)
+        XCTAssertTrue(
+            label.waitForExistence(timeout: 60),
+            "No row for \(name)", file: file, line: line)
+
+        let deadline = Date().addingTimeInterval(30)
+        repeat {
+            if label.isHittable { label.click() }
+            if isRowSelected(name) { return }
+            Thread.sleep(forTimeInterval: 0.4)
+        } while Date() < deadline
+
+        XCTFail("Clicking the row for \(name) never selected it", file: file, line: line)
+    }
+
+    /// True when the row carrying this name is the selected one.
+    func isRowSelected(_ name: String) -> Bool {
+        projectTable.outlineRows.allElementsBoundByIndex.contains { row in
+            row.isSelected && row.staticTexts[name].exists
+        }
+    }
+
+    /// The project whose name the detail panel is showing, out of the names given.
+    func panelProject(among names: [String]) -> String? {
+        names.first { detailPanel.staticTexts[$0].exists }
+    }
+
+    /// The project names in the order their rows appear, top to bottom.
+    func rowOrder(of names: [String]) -> [String] {
+        names
+            .map { ($0, row($0).frame.minY) }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
+    }
+
+    /// A `Toggle` reports its state as a number, a bool or a string depending on the control, so
+    /// read it through one place rather than guessing at the call site. Nil means "not known yet".
+    func isOn(_ element: XCUIElement) -> Bool? {
+        switch element.value {
+        case let flag as Bool: flag
+        case let number as NSNumber: number.boolValue
+        case let text as String: text == "1"
+        default: nil
+        }
+    }
+
+    func waitForAny(_ elements: [XCUIElement], timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if elements.contains(where: { $0.exists }) { return true }
+            usleep(200_000)
+        } while Date() < deadline
+        return false
+    }
+
+    func waitUntil(
+        _ description: String,
+        timeout: TimeInterval = 10,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        condition: () -> Bool
+    ) {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if condition() { return }
+            usleep(200_000)
+        } while Date() < deadline
+        XCTFail(description, file: file, line: line)
+    }
+}
+
+// MARK: - Reading what the app stored
+
+@MainActor
+extension ShelfUITestCase {
+    /// Star ratings by project name, read from the app's own throwaway database.
+    ///
+    /// The star control is one accessibility element with no value (`StarRating` combines its
+    /// children), so a rating cannot be read back through the interface at all — see the
+    /// accessibility note in `PersistenceUITests`.
+    func storedRatings() -> [String: Int] {
+        let rows = query("select display_name, coalesce(rating, -1) from project;")
+        return rows.reduce(into: [:]) { result, row in
+            let parts = row.components(separatedBy: "|")
+            guard parts.count == 2, let rating = Int(parts[1]), rating >= 0 else { return }
+            result[parts[0]] = rating
+        }
+    }
+
+    private func query(_ sql: String) -> [String] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        process.arguments = ["-readonly", databaseURL.path, sql]
+        let output = Pipe()
+        process.standardOutput = output
+        guard (try? process.run()) != nil else { return [] }
+        let data = (try? output.fileHandleForReading.readToEnd()) ?? Data()
+        process.waitUntilExit()
+        return (String(data: data, encoding: .utf8) ?? "")
+            .split(separator: "\n")
+            .map(String.init)
+    }
+}
+
+enum ShelfUITestError: Error {
+    case couldNotReadSet(String)
+}
+
+/// Glyphs the interface puts inside button titles and banner copy, so a query reads like the
+/// control it is looking for.
+enum ShelfGlyph {
+    static let arrowRight = "\u{2192}"
+    static let arrowLeft = "\u{2190}"
+    static let leftQuote = "\u{201C}"
+    static let rightQuote = "\u{201D}"
+}
+
+extension ShelfUITestCase {
+    /// Search lives in the toolbar, which macOS collapses on a narrow screen.
+    @MainActor
+    @discardableResult
+    func launchWithLibraryThenRequireToolbar(
+        projectNames: [String],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> URL {
+        let library = try launchWithLibrary(projectNames: projectNames, file: file, line: line)
+        try skipIfWindowTooNarrowForTheFullLayout(file: file, line: line)
+        return library
+    }
+}

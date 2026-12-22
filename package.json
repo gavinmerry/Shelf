@@ -1,0 +1,7 @@
+{
+  "name": "shelf",
+  "private": true,
+  "devDependencies": {
+    "@beads/bd": "1.4.0"
+  }
+}

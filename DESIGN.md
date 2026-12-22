@@ -29,8 +29,11 @@ It is a personal tool for one producer. It is not a sync service, a collaboratio
 - **macOS only.** Target macOS 14 (Sonoma) or later unless there's a reason to go lower.
 - **Native Swift + SwiftUI** (AppKit where SwiftUI falls short, e.g. some table or menu-bar behaviour).
 - **Structure:**
-  - `ShelfCore`: a Swift package with no UI. It contains `.als` parsing, project scanning, sample and plugin checks, backup and archive engines, the loudness maths and the database. Covered by `swift test`. Keep it free of AppKit and SwiftUI so it builds anywhere Swift does.
-  - `Shelf.app`: the Xcode app target (UI, menu bar, audio playback, notifications, Keychain, SoundCloud sign-in).
+  - `ShelfCore`: a Swift package with no UI, split into two targets because "no AppKit/SwiftUI" and "builds anywhere Swift does" are not the same constraint:
+    - **`ShelfCore`** (portable): `.als` parsing, project scanning, sample resolution, plugin-use extraction and matching, backup and archive logic, the loudness maths, the database schema. Pure Swift + Foundation + GRDB.
+    - **`ShelfPlatform`** (Darwin-only, still no AppKit/SwiftUI): FSEvents folder watching, the AudioComponent registry scan, plugin-bundle readers, audio file decoding, Accelerate kernels. These are all macOS frameworks, so they cannot live in the portable target.
+  - `Shelf.app`: the Xcode app target (UI, menu bar, audio playback, notifications, Keychain, SoundCloud sign-in). Hand-written `project.pbxproj` using synchronized file groups, so new source files need no project edits.
+  - **Database:** GRDB.swift (`DatabasePool` + `DatabaseMigrator`). Chosen over SQLite.swift (pre-1.0, no migrations) and SwiftData (opaque store schema, Darwin-only), since §9 is an explicit relational schema and Settings shows the database path.
 - **Build machine:** the user's MacBook (Xcode installed). An Ubuntu dev server exists but cannot build the app; it could optionally run `swift test` on `ShelfCore`.
 - **Storage:** SQLite database at `~/Library/Application Support/Shelf/library.db`. Waveform peaks, listening copies and the backup object store index live alongside it.
 - **Secrets:** SoundCloud tokens go in the Keychain, never in the database or preferences.
@@ -154,19 +157,34 @@ The `.als` file is **gzip-compressed XML**. Details and examples are in `docs/al
 - A **project** is a folder containing an `Ableton Project Info/` folder. If a `.als` file has no such ancestor, its parent folder is the project.
 - The **sets** of a project are the `.als` files in the project folder that are not in `Backup/`. The **current set** is the most recently modified one.
 - **Live's auto-backups** are in `Backup/<set name at the time> [YYYY-MM-DD HHMMSS].als`. The name is the set's name *when it was saved*, and sets get renamed (in the fixture, the backups are called `post_ben_ufo` while the set is `Triple Point - UKG Idea 2`). **Group versions by project folder, never by set name.**
+- **Pack libraries are not projects (decided 2026-12-20).** `~/Music/Ableton/Factory Packs` itself contains an `Ableton Project Info/` folder, so the rule above would make it one giant "project" wrapping 186 nested project folders and 160,334 audio files — all of which would be listed as bounces. Treat a folder named `Factory Packs`, and any folder containing an `Ableton Folder Info/` folder (two Live packs have one, holding stray `.als` files), as **pack content and skip it**, with a Settings toggle to include it. Real projects live in `My Projects`.
+- A project folder with no `.als` file at all is not listed (12 of the user's 211 are empty shells).
+- Sets are found **recursively** inside the project folder, not only at its top level — 27 of the user's sets live in `Templates/` subfolders. Assign each set to its nearest ancestor project so nested projects stay separate.
 - Skip hidden files and folders and `.app` bundles while scanning. Watch library folders with FSEvents and re-parse a set only when its size or modification time changes (cache parse results).
+- **Two verified traps for any file walk in this app** (they also apply to the plugin scan and to archive collect):
+  - Do **not** pass `FileManager.DirectoryEnumerationOptions.skipsPackageDescendants`. Ordinary folders can carry the Finder bundle bit — `Factory Packs/Convolution Reverb` and `Granulator III` do — and that option silently hid 3 real `.als` files. Prune by directory extension instead.
+  - `URL.resolvingSymlinksInPath()` does **not** canonicalise `/tmp` to `/private/tmp`: Foundation resolves the link and then strips `/private` again. FSEvents reports fully-resolved paths, so comparing a stored folder path against an event path needs `realpath(3)`, not Foundation.
+- `kFSEventStreamCreateFlagIgnoreSelf` filters out changes made by Shelf's own process. That is what we want in production, but it means a test that writes files itself receives no events at all — write from a child process when testing the watcher.
 
 ### 4.2 Version info
 Root element: `<Ableton MajorVersion="5" MinorVersion="12.0_12402" Creator="Ableton Live 12.4.17" …>`. Show `Creator` as the "saved in" version.
 
 ### 4.3 Tempo, time signature, key
-- **Tempo:** `LiveSet/MainTrack//Tempo/Manual@Value`. Live 12 uses `MainTrack`; older sets use `MasterTrack`, so support both.
-- **Time signature:** `…//TimeSignature/Manual@Value`, encoded: numerator = `v % 99 + 1`, denominator = `2^(v / 99)` (201 → 4/4).
-- **Key (user decision):** only from the project's **Scale Mode**. If `LiveSet/InKey@Value == "true"`, the key is `ScaleInformation/Root@Value` (0 = C … 11 = B) plus the scale from `ScaleInformation/Name@Value` (a numeric index in Live 12; 0 is presumably Major, so **confirm the index-to-name table** with sets saved in a few known scales). Older sets may use `RootNote` and a string `Name`. If `InKey` isn't true, **leave the key blank. Never guess it from audio.**
+Element names repeat at many depths, so every path below is **anchored**, never a descendant search.
+
+- **Tempo:** `LiveSet/MainTrack/DeviceChain/Mixer/Tempo/Manual@Value`. Live 12 uses `MainTrack`; older sets use `MasterTrack`, so support both. There are 9 `Tempo` elements in a typical set: the 8 others are `LiveSet/Scenes/Scene/Tempo`, which carry a misleading value **directly** as `@Value` (gated by `IsTempoEnabled`). Only the master tempo has a `Manual` child — use that as the fallback discriminator.
+- **Time signature:** `LiveSet/MainTrack/DeviceChain/Mixer/TimeSignature/Manual@Value`, encoded: numerator = `v % 99 + 1`, denominator = `2^(v integer-divided-by 99)` (201 → 4/4). **Integer division**: float division gives 4.08, not 4. Clip-level `TimeSignature` elements use a completely different, unencoded shape (`TimeSignatures/RemoteableTimeSignature` with plain `Numerator`/`Denominator`) and must be skipped.
+- **Key (user decision):** only from the project's **Scale Mode**. If `LiveSet/InKey@Value == "true"`, the key is `ScaleInformation/Root@Value` (0 = C … 11 = B) plus the scale from `ScaleInformation/Name@Value` (a numeric index in Live 12). `ScaleInformation` must be anchored as a **direct child of `LiveSet`** — there is one per clip as well. Older sets may use `RootNote` and a string `Name`. If `InKey` isn't true, **leave the key blank. Never guess it from audio.**
+- **Scale index table** (recovered from the ordered interval table in the Live 12 binary and cross-checked against the intervals; hardcode it, don't read the app bundle at runtime):
+
+  `0` Major · `1` Minor · `2` Dorian · `3` Mixolydian · `4` Lydian · `5` Phrygian · `6` Locrian · `7` Whole Tone · `8` Half-whole Dim. · `9` Whole-half Dim. · `10` Minor Blues · `11` Minor Pentatonic · `12` Major Pentatonic · `13` Harmonic Minor · `14` Harmonic Major · `15` Dorian #4 · `16` Phrygian Dominant · `17` Melodic Minor · `18` Lydian Augmented · `19` Lydian Dominant · `20` Super Locrian · `21` 8-Tone Spanish · `22` Bhairav · `23` Hungarian Minor · `24` Hirajoshi · `25` In-Sen · `26` Iwato · `27` Kumoi · `28` Pelog Selisir · `29` Pelog Tembung · `30` Messiaen 3 · `31` Messiaen 4 · `32` Messiaen 5 · `33` Messiaen 6 · `34` Messiaen 7
+
+  The LOM docstring in the same binary lists these in a different order and is **wrong at 21–23**; the interval table above is authoritative. Treat an index outside 0–34 (e.g. a user-defined scale) as unknown and leave the key blank.
 
 ### 4.4 Tracks and devices
-- `LiveSet/Tracks/*`: `AudioTrack`, `MidiTrack`, `GroupTrack`, `ReturnTrack`. The name is in `Name/EffectiveName@Value`. Use `TrackGroupId` (or equivalent) to indent grouped tracks.
-- Devices are in `DeviceChain/DeviceChain/Devices/*`. They nest (Drum Racks, Instrument Racks), so **walk recursively**.
+- `LiveSet/Tracks/*`: `AudioTrack`, `MidiTrack`, `GroupTrack`, `ReturnTrack`. The name is in `Name/EffectiveName@Value`. Use `TrackGroupId` (`-1` = ungrouped) to indent grouped tracks. Return tracks **are** counted in the track total.
+- `LiveSet/MainTrack` and `LiveSet/PreHearTrack` are **siblings of `Tracks`, not children**. They are not part of the track count, but `MainTrack` holds devices (the fixture's FASTERMASTER lives there), so device and sample walks must include it.
+- Devices are in `DeviceChain/DeviceChain/Devices/*`. They nest (Drum Racks, Instrument Racks), so **walk recursively**. Note `DeviceChain/DeviceChain` is a real doubled nesting, not a typo.
 
 ### 4.5 Set versions and the save log
 - Parse every set in the project folder and in `Backup/` for: Live version, tempo, track count, scene count, unique sample count, plugin names.
@@ -174,24 +192,30 @@ Root element: `<Ableton MajorVersion="5" MinorVersion="12.0_12402" Creator="Able
 - **Save log:** Live only keeps a limited number of files in `Backup/`. So every time Shelf notices a set save, it records a row: project, set name, modified time, content hash, size, tempo, track count, scene count, plugin list. This keeps the history complete after Live deletes old backups. It has no UI of its own; it feeds "Set versions".
 
 ### 4.6 Length vs session ideas
-- Arrangement clips are all `AudioClip` and `MidiClip` elements **except** those under any `ClipSlot` (session clips) and those under `LiveSet/GroovePool` (grooves are stored as MIDI clips). Length = the largest arrangement `CurrentEnd` (in beats) converted to time at the set tempo (ignore tempo automation).
-- If the set is mostly session-based (few or no arrangement clips, scenes present), show **"Session idea · N scenes"** rather than a misleading length. The fixture has 8 scenes and an arrangement that only reaches beat 112 (≈ 48 s).
+- Arrangement clips are all `AudioClip` and `MidiClip` elements **except** those under any `ClipSlot` (session clips) and those under `LiveSet/GroovePool` (grooves are stored as MIDI clips). Positively, an arrangement clip has an `ArrangerAutomation` ancestor — but the element above it differs by track type (`MainSequencer/Sample/…` for audio, `MainSequencer/ClipTimeable/…` for MIDI), so don't hardcode one. `CurrentEnd` is a child element with `@Value`, in beats. Length = the largest arrangement `CurrentEnd` converted to time at the set tempo (ignore tempo automation). A set can have **zero** arrangement clips, in which case there is no length at all — don't show 0:00.
+- If the set is mostly session-based, show **"Session idea · N scenes"** rather than a misleading length. **The rule (decided 2026-12-20): scenes exist and session clips outnumber arrangement clips.** The fixture qualifies at 7 session vs 3 arrangement, matching the expectation in `fixtures/README.md`; a real arrangement that still has a few leftover session clips keeps its length. This is a display decision, so it belongs in the UI layer — the parser just exposes `sceneCount` and the per-placement clip counts.
 
 ### 4.7 Plugins
-- **VST3:** `Vst3PluginInfo/Name@Value` (plus `Uid`, `DeviceType`), inside `PluginDevice`.
-- **AU:** `AuPluginInfo/Name@Value` and `Manufacturer@Value`, plus the `ComponentType`, `ComponentSubType` and `ComponentManufacturer` four-char codes, inside `AuPluginDevice`.
+- **A device is a third-party plugin if and only if it has a `PluginDesc` child.** Built-ins (`Reverb`, `Delay`, `Limiter`, `DrumGroupDevice`, `DrumCell`) have none. Do not key off `SourceContext`/`BrowserContentPath` or `LastPresetRef` — built-ins and plugins both have those.
+- **VST3:** `Vst3PluginInfo/Name@Value` (plus `Uid`, `DeviceType`), inside `PluginDevice`. Take the **direct** `Uid` child only: a second one lives under `Preset/Vst3Preset`, so iterating all descendants double-counts.
+- **AU:** `AuPluginInfo/Name@Value` and `Manufacturer@Value`, plus the `ComponentType`, `ComponentSubType` and `ComponentManufacturer` four-char codes, inside `AuPluginDevice`. The codes are stored as **signed** `Int32` — convert with `UInt32(bitPattern:)` then read four big-endian bytes as ASCII. A `UInt32(value)` parse traps on the real negative values.
 - **VST2:** `VstPluginInfo/PlugName@Value`.
-- **Installed plugins:** scan `/Library/Audio/Plug-Ins/{Components,VST3,VST}` and `~/Library/Audio/Plug-Ins/…`. For AU, match exactly on the component codes (via the AudioComponent registry, which also gives versions). For VST3 and VST2, match on name, using the bundle's own metadata where available (VST3 `moduleinfo.json` or Info.plist). "Older version" = the same product family is installed but not the version the set used (e.g. Ozone 11 installed, set uses Ozone 9). Treat this as best effort.
+- De-duplicate by (name, uid): the same plugin can appear as several `PluginDevice` elements in one set.
+- **Installed plugins:** scan `/Library/Audio/Plug-Ins/{Components,VST3,VST}` and `~/Library/Audio/Plug-Ins/…`, **recursively** — vendors nest bundles in subfolders, and a flat scan misses roughly 10% of them. Stop descending once a directory name ends in `.vst3`/`.vst`. For AU, match exactly on the component codes via the AudioComponent registry (which also gives versions); the registry has no bundle path, so join on the `AudioComponents` array in each `.component`'s `Info.plist`. For VST3 and VST2, read `Contents/Info.plist` (`CFBundleName`, `CFBundleShortVersionString`; vendor is often absent). VST3 `Contents/Resources/moduleinfo.json` gives an exact `CID` match, but only a small minority of bundles ship one and most of those are JSON5 with trailing commas — treat it as a bonus and use a tolerant reader. (Note: macOS 26/27's Foundation happens to accept trailing commas, but we target macOS 14, whose parser does not. So the tolerant reader is still required, and a test asserting "strict JSON throws" will fail on a current dev machine.) Never `dlopen` a plugin binary. "Older version" = the same product family is installed but not the version the set used. The `.als` records no plugin version at all, so this is **best effort**: prefer showing nothing to showing something wrong.
 
 ### 4.8 Samples: the important part
-- **Only `SampleRef/FileRef` elements are samples.** Each FileRef has `RelativePathType`, `RelativePath`, `Path` (absolute), `Type`, `LivePackName`, `LivePackId`, `OriginalFileSize`, `OriginalCrc` and `SourceHint`.
-- **Ignore every other FileRef.** Preset references (`FilePresetRef`, `AbletonDefaultPresetRef`, `OriginalFileRef`, `LastPresetRef`) point at caches, the Live app bundle, or even other people's machines (`/Users/nsh/…` from a Live pack author). Counting them would cause false "missing" warnings.
+- **Only a `FileRef` whose immediate parent is `SampleRef` is a sample.** This is an **allowlist on the parent**, not a blocklist of element names: the preset refs sit two levels below their wrapper (`LastPresetRef > Value > FilePresetRef > FileRef`), so a name blocklist silently fails to match. Each FileRef has `RelativePathType`, `RelativePath`, `Path` (absolute), `Type`, `LivePackName`, `LivePackId`, `OriginalFileSize`, `OriginalCrc` and `SourceHint`.
+- **Ignore every other FileRef.** Preset references (`FilePresetRef`, `AbletonDefaultPresetRef`, `OriginalFileRef`) point at caches, the Live app bundle, or even other people's machines (`/Users/nsh/…` from a Live pack author). Counting them would cause false "missing" warnings — most of those paths don't exist.
+- **`SampleRef` is mostly a *device*-level element, not a clip-level one.** In the fixture, 5 of the 12 sample refs are reachable only through the Drum Rack device tree (`DrumGroupDevice > Branches > DrumBranch > DeviceChain > MidiToAudioDeviceChain > Devices > DrumCell > UserSample > Value > SampleRef`). A clip-only walk finds none of them and reports the project as entirely missing. **Walk the whole document**, including `MainTrack`. Match the element name and ignore attributes — both `<SampleRef>` and `<SampleRef Id="0">` occur.
 - **Resolve** each sample by trying, in order:
-  1. the absolute `Path`
-  2. project folder + `RelativePath` (when `RelativePathType` is 3)
-  3. User Library + `RelativePath` (when `RelativePathType` is 6; the User Library root comes from Live's preferences, defaulting to `~/Music/Ableton/User Library`)
+  1. project folder + `RelativePath` (when `RelativePathType` is 3)
+  2. User Library + `RelativePath` (when `RelativePathType` is 6; the User Library root comes from Live's preferences, defaulting to `~/Music/Ableton/User Library`)
+  3. the absolute `Path`
 
-  Make the roots injectable so tests don't depend on the machine.
+  **The project-relative lookup comes first for type 3, ahead of the absolute `Path`.** A project that has been moved or copied still carries the original absolute path, which points outside the folder being scanned: trusting it would resolve to a different tree, break the "in project" classification, and make archive-collect read from the wrong place.
+
+  Make the roots **and the file-existence check** injectable. Injecting only the roots is not enough for tests: on the developer's Mac every absolute `Path` in the fixture really exists, so the expected 5 missing samples resolve to 0.
+- **A `FileRef` with no `Path` and no `RelativePath` is an empty sample slot, not a missing file.** Live writes these for unfilled Drum Rack cells. Classify them `unspecified` and never warn: the real library contains four, and counting them cost one phantom "missing sample" in each affected project. Only warn when a reference actually names a file and that file cannot be found.
 - **De-duplicate** by resolved path, since the same file is often referenced several times.
 - **Classify** for display: *in project* (type 3 or under the project folder), *library* (type 6, or anywhere else that exists), *Core Library / Pack* (`LivePackName` / `LivePackId` set, or under Live's packs or app bundle), *missing* (doesn't resolve).
 - **Warnings:** only *missing* produces a warning (red), shown everywhere listed in 3.1–3.3. Nothing else about sample locations is flagged.
@@ -323,8 +347,10 @@ Behaviour:
 
 ## 11. Open questions / later
 
-- **Scale index table** for `ScaleInformation/Name` in Live 12 (4.3).
+- ~~**Scale index table** for `ScaleInformation/Name` in Live 12~~ — **answered**, see 4.3. Still unconfirmed: a round-trip (save a set in a known scale and check the index) and what the field holds for a user-defined scale.
 - **SoundCloud secret link** retrieval (8).
+- **`OriginalCrc` is not a CRC-32.** It is an unidentified 16-bit value that doesn't match the standard CRC-16 variants, so relink-by-CRC is not implementable today. Treat it as opaque — only useful for comparing two FileRefs to each other.
+- **Untested by the fixture**, and needed before trusting the parser on the real library: grouped tracks (`GroupTrack` / non `-1` `TrackGroupId`), frozen tracks and comped takes, a plugin nested inside a rack, VST2 plugins, and Core Library / Pack samples (`RelativePathType` 1, 5 and 7 were only seen on non-sample FileRefs).
 - **"Time in Live" per project:** needs a reliable way to know which set is open (e.g. Live's window title via Accessibility, which requires permission). Optional; drop it if it's unreliable.
 - **Older Live versions** (10/11): confirm the `MasterTrack`, `RootNote` and old-style `RelativePath` element formats with a real older set.
 - **Plugin version detection** for "Older version" is best effort.
