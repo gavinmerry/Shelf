@@ -54,14 +54,27 @@ final class BounceAnalysisStore {
     private(set) var states: [URL: BounceAnalysisState] = [:]
 
     @ObservationIgnored private let service: BounceAnalysisService
+    @ObservationIgnored private var stored: (any StoredBounceAnalysisLoading)?
     @ObservationIgnored private let runsAnalysis: Bool
     @ObservationIgnored private var tasks: [URL: Task<Void, Never>] = [:]
 
     /// `runsAnalysis: false` is for previews and tests: the states are then set by hand with
     /// `setState(_:for:)` and nothing ever touches the disk.
-    init(service: BounceAnalysisService = .shared, runsAnalysis: Bool = true) {
+    init(
+        service: BounceAnalysisService = .shared,
+        stored: (any StoredBounceAnalysisLoading)? = nil,
+        runsAnalysis: Bool = true
+    ) {
         self.service = service
+        self.stored = stored
         self.runsAnalysis = runsAnalysis
+    }
+
+    /// Handed the database once the window has one. Previews and tests leave it nil and drive
+    /// the states by hand.
+    func connect(to stored: any StoredBounceAnalysisLoading) {
+        guard self.stored == nil else { return }
+        self.stored = stored
     }
 
     func state(for url: URL?) -> BounceAnalysisState {
@@ -84,11 +97,24 @@ final class BounceAnalysisStore {
         if case .ready = states[url] { return }
         guard tasks[url] == nil else { return }
 
-        states[url] = .analysing
         tasks[url] = Task { @MainActor [weak self, service] in
+            let stored = self?.stored
+            // Try what is already on disk first, and only show "measuring" on a genuine miss.
+            // Going straight to .analysing meant every press of play flashed the spinner even
+            // when the answer was sitting in the database.
+            if let cached = await stored?.analysis(for: url) {
+                guard let self, !Task.isCancelled else { return }
+                states[url] = .ready(AnalyzedBounce(analysis: cached))
+                tasks[url] = nil
+                return
+            }
+            self?.states[url] = .analysing
+
             let outcome: BounceAnalysisState?
             do {
-                outcome = .ready(AnalyzedBounce(analysis: try await service.analyze(url)))
+                let measured = try await service.analyze(url)
+                await stored?.save(measured)
+                outcome = .ready(AnalyzedBounce(analysis: measured))
             } catch is CancellationError {
                 outcome = nil
             } catch {

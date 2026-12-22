@@ -33,6 +33,9 @@ struct RootView: View {
             content
                 .environment(player)
                 .environment(analysisStore)
+                // Lets the player read an analysis the indexer already stored, instead of
+                // measuring the file again every time play is pressed.
+                .task { analysisStore.connect(to: StoredBounceAnalysisLoader(store: model.database.library)) }
         }
         .frame(minWidth: 1000, minHeight: 640)
         .background(ShelfColor.background)

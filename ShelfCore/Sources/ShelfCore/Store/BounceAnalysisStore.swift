@@ -121,6 +121,14 @@ extension LibraryStore {
         }
     }
 
+    /// The bounce row for a file on disk. The player knows a URL and nothing else, so this is how
+    /// it reaches a stored analysis without having to know which project the file belongs to.
+    public func bounce(path: String) async throws -> BounceRecord? {
+        try await pool.read { db in
+            try BounceRecord.filter(Column("path") == path).fetchOne(db)
+        }
+    }
+
     public func bounceAnalysis(bounceID: Int64) async throws -> StoredBounceAnalysis? {
         let bounce = try await pool.read { db in try BounceRecord.fetchOne(db, key: bounceID) }
         guard let bounce else { return nil }
