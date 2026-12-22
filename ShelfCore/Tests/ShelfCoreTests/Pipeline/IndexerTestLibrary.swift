@@ -93,6 +93,22 @@ struct IndexerTestLibrary {
         return packs
     }
 
+    /// An audio file in the project folder, which is what DESIGN.md 4.9 counts as a bounce.
+    ///
+    /// The bytes are not audio. Nothing in `ShelfCore` decodes — that needs AVFoundation — so the
+    /// test analyser reads the file's length and reports `bytes / 1000` seconds, which lets a test
+    /// prove that the row holds *this* file's analysis rather than some other file's.
+    @discardableResult
+    func addBounce(
+        toProjectNamed project: String,
+        named name: String,
+        seconds: Double
+    ) throws -> URL {
+        let url = self.project(project).appendingPathComponent(name, isDirectory: false)
+        try write(String(repeating: "a", count: Int(seconds * 1_000)), to: url)
+        return url
+    }
+
     /// A project holding a `.als` that is not gzip at all. The real library has 593 sets and some
     /// of them will be odd.
     @discardableResult

@@ -29,6 +29,14 @@ public actor LibraryIndexer {
         /// How many projects are parsed before their rows are written. Small, so a cold run
         /// publishes results into the UI as it goes rather than at the end.
         public var projectsPerSaveBatch: Int
+        /// Supplied by the app target (DESIGN.md 4.9, 7). nil means bounces are catalogued but not
+        /// measured, which is what every test that does not care about audio wants.
+        public var bounceAnalyser: (any BounceAnalysing)?
+        /// DESIGN.md 4.9: "e.g. 2,000 min/max points".
+        public var peakBuckets: Int
+        /// Bounded for the same reason as `maxConcurrentParses`: one in-flight bounce costs a
+        /// decode buffer and its envelope.
+        public var maxConcurrentAnalyses: Int
 
         public init() {
             userLibraryRoot = ProjectLayout.defaultUserLibraryRoot
@@ -37,6 +45,9 @@ public actor LibraryIndexer {
             parsesBackups = true
             maxConcurrentParses = max(2, min(6, ProcessInfo.processInfo.activeProcessorCount))
             projectsPerSaveBatch = 8
+            bounceAnalyser = nil
+            peakBuckets = 2_000
+            maxConcurrentAnalyses = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
         }
     }
 
@@ -47,6 +58,9 @@ public actor LibraryIndexer {
             case scanning
             case parsing
             case saving
+            /// Measuring bounces that have no stored analysis yet. The user accepts a wait on a
+            /// first import, but only a visible one, so this phase reports a real count.
+            case analysingBounces
             case finished
         }
 
@@ -54,6 +68,10 @@ public actor LibraryIndexer {
         public var projectsFound: Int
         public var setsParsed: Int
         public var setsTotal: Int
+        /// Bounces dealt with so far out of the ones that needed measuring, failures included:
+        /// this drives a percentage, and a file that cannot be decoded is still done with.
+        public var bouncesAnalysed: Int
+        public var bouncesTotal: Int
         /// The set or project currently being worked on, for the status line.
         public var currentName: String?
         /// nil while scanning: the total is not known until the walk finishes.
@@ -64,6 +82,8 @@ public actor LibraryIndexer {
             projectsFound: Int = 0,
             setsParsed: Int = 0,
             setsTotal: Int = 0,
+            bouncesAnalysed: Int = 0,
+            bouncesTotal: Int = 0,
             currentName: String? = nil,
             fractionComplete: Double? = nil
         ) {
@@ -71,6 +91,8 @@ public actor LibraryIndexer {
             self.projectsFound = projectsFound
             self.setsParsed = setsParsed
             self.setsTotal = setsTotal
+            self.bouncesAnalysed = bouncesAnalysed
+            self.bouncesTotal = bouncesTotal
             self.currentName = currentName
             self.fractionComplete = fractionComplete
         }
@@ -101,6 +123,12 @@ public actor LibraryIndexer {
         /// Counted over each project's *current* set, which is what the library table warns about.
         public var projectsWithMissingSamples: Int
         public var missingSampleCount: Int
+        /// Bounces measured and stored in this run.
+        public var bouncesAnalysed: Int
+        /// Bounces left alone because their stored analysis still matches the file.
+        public var bouncesSkipped: Int
+        /// Bounces that could not be measured. Each one also appears in `failures`.
+        public var bouncesFailed: Int
         public var duration: TimeInterval
         public var failures: [Failure]
 
@@ -110,6 +138,9 @@ public actor LibraryIndexer {
             setsFromCache: Int = 0,
             projectsWithMissingSamples: Int = 0,
             missingSampleCount: Int = 0,
+            bouncesAnalysed: Int = 0,
+            bouncesSkipped: Int = 0,
+            bouncesFailed: Int = 0,
             duration: TimeInterval = 0,
             failures: [Failure] = []
         ) {
@@ -118,6 +149,9 @@ public actor LibraryIndexer {
             self.setsFromCache = setsFromCache
             self.projectsWithMissingSamples = projectsWithMissingSamples
             self.missingSampleCount = missingSampleCount
+            self.bouncesAnalysed = bouncesAnalysed
+            self.bouncesSkipped = bouncesSkipped
+            self.bouncesFailed = bouncesFailed
             self.duration = duration
             self.failures = failures
         }
@@ -206,6 +240,8 @@ public actor LibraryIndexer {
         let setsTotal = projects.reduce(0) { $0 + setFiles(of: $1).count }
         var summary = Summary()
         var folderPaths: [String] = []
+        var projectIDs: Set<Int64> = []
+        var bouncesSeen = 0
 
         var start = projects.startIndex
         while start < projects.endIndex {
@@ -233,10 +269,20 @@ public actor LibraryIndexer {
                 setsTotal: setsTotal,
                 currentName: batch.last?.name,
                 fractionComplete: fraction(summary.setsParsed + summary.setsFromCache, of: setsTotal)))
-            try await database.library.save(inputs)
+            projectIDs.formUnion(try await database.library.save(inputs))
+            bouncesSeen += inputs.reduce(0) { $0 + $1.bounces.count }
         }
 
         summary.projectsIndexed = projects.count
+
+        let bouncesTotal = try await analyseBounces(
+            projectIDs: projectIDs,
+            bouncesSeen: bouncesSeen,
+            projectsFound: projects.count,
+            setsTotal: setsTotal,
+            summary: &summary,
+            progress: progress)
+
         let missing = try await missingSampleTotals(folderPaths: folderPaths)
         summary.projectsWithMissingSamples = missing.projects
         summary.missingSampleCount = missing.samples
@@ -247,6 +293,8 @@ public actor LibraryIndexer {
             projectsFound: projects.count,
             setsParsed: summary.setsParsed + summary.setsFromCache,
             setsTotal: setsTotal,
+            bouncesAnalysed: summary.bouncesAnalysed + summary.bouncesFailed,
+            bouncesTotal: bouncesTotal,
             fractionComplete: 1))
         return summary
     }
@@ -476,6 +524,135 @@ public actor LibraryIndexer {
         }
     }
 
+    // MARK: - Analysing bounces
+
+    private struct AnalysisJob: Sendable {
+        let bounceID: Int64
+        let url: URL
+    }
+
+    private struct AnalysisOutcome: Sendable {
+        let bounceID: Int64
+        let name: String
+        let analysis: StoredBounceAnalysis?
+        let failure: Failure?
+    }
+
+    /// Measures the bounces of the projects just saved that have no usable stored analysis, and
+    /// returns how many there were (DESIGN.md 4.9).
+    ///
+    /// The point of the whole exercise: an unchanged library asks the store once, gets nothing
+    /// back and returns. Pressing play then costs a database read instead of a 20-second decode.
+    private func analyseBounces(
+        projectIDs: Set<Int64>,
+        bouncesSeen: Int,
+        projectsFound: Int,
+        setsTotal: Int,
+        summary: inout Summary,
+        progress: @Sendable @escaping (Progress) -> Void
+    ) async throws -> Int {
+        guard let analyser = options.bounceAnalyser, !projectIDs.isEmpty else { return 0 }
+        try Task.checkCancellation()
+
+        // Scoped to this run's projects so `refreshProject` after a save in Live does not drag the
+        // whole library's backlog in with it.
+        let jobs = try await database.library.bouncesNeedingAnalysis()
+            .filter { projectIDs.contains($0.projectID) }
+            .compactMap { bounce -> AnalysisJob? in
+                bounce.id.map { AnalysisJob(bounceID: $0, url: URL(fileURLWithPath: bounce.path)) }
+            }
+        summary.bouncesSkipped = max(0, bouncesSeen - jobs.count)
+        guard !jobs.isEmpty else { return 0 }
+
+        let store = database.library
+        let buckets = max(1, options.peakBuckets)
+        let setsDone = summary.setsParsed + summary.setsFromCache
+        var analysed = 0
+        var failed = 0
+        var failures = summary.failures
+
+        progress(Progress(
+            phase: .analysingBounces,
+            projectsFound: projectsFound,
+            setsParsed: setsDone,
+            setsTotal: setsTotal,
+            bouncesAnalysed: 0,
+            bouncesTotal: jobs.count,
+            currentName: jobs.first?.url.lastPathComponent,
+            fractionComplete: analysisFraction(0, of: jobs.count)))
+
+        try await withThrowingTaskGroup(of: AnalysisOutcome.self) { group in
+            var next = jobs.startIndex
+            func addNext() {
+                guard next < jobs.endIndex else { return }
+                let job = jobs[next]
+                next += 1
+                group.addTask {
+                    try Task.checkCancellation()
+                    let name = job.url.lastPathComponent
+                    do {
+                        let hash = try FileHash.sha256Hex(contentsOf: job.url)
+                        let measured = try await analyser.analyse(job.url, peakBuckets: buckets)
+                        // Written here rather than back on the actor so only the tasks in flight
+                        // hold an envelope: a whole library's peaks never pile up in memory.
+                        let peaksPath = try store.writePeaks(measured.peaks, hash: hash)
+                        var analysis = StoredBounceAnalysis(
+                            hash: hash,
+                            peaksPath: peaksPath,
+                            sampleRate: measured.sampleRate,
+                            loudness: measured.loudness)
+                        // The decoder counted the frames it actually read, so its duration beats
+                        // one derived from the loudness pass.
+                        analysis.duration = measured.duration
+                        return AnalysisOutcome(
+                            bounceID: job.bounceID,
+                            name: name,
+                            analysis: analysis,
+                            failure: nil)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        return AnalysisOutcome(
+                            bounceID: job.bounceID,
+                            name: name,
+                            analysis: nil,
+                            failure: Failure(
+                                path: job.url.path(percentEncoded: false),
+                                reason: Self.reason(for: error)))
+                    }
+                }
+            }
+
+            for _ in 0..<max(1, options.maxConcurrentAnalyses) { addNext() }
+
+            while let outcome = try await group.next() {
+                try Task.checkCancellation()
+                if let analysis = outcome.analysis {
+                    try await database.library.saveBounceAnalysis(analysis, bounceID: outcome.bounceID)
+                    analysed += 1
+                } else if let failure = outcome.failure {
+                    failures.append(failure)
+                    failed += 1
+                }
+                progress(Progress(
+                    phase: .analysingBounces,
+                    projectsFound: projectsFound,
+                    setsParsed: setsDone,
+                    setsTotal: setsTotal,
+                    bouncesAnalysed: analysed + failed,
+                    bouncesTotal: jobs.count,
+                    currentName: outcome.name,
+                    fractionComplete: analysisFraction(analysed + failed, of: jobs.count)))
+                addNext()
+            }
+        }
+
+        summary.bouncesAnalysed = analysed
+        summary.bouncesFailed = failed
+        summary.failures = failures
+        return jobs.count
+    }
+
     // MARK: - Reporting
 
     private func missingSampleTotals(folderPaths: [String]) async throws -> (projects: Int, samples: Int) {
@@ -491,8 +668,23 @@ public actor LibraryIndexer {
         try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate
     }
 
+    /// The tail of the bar kept for the audio pass when an analyser is configured.
+    ///
+    /// A fixed share rather than a weighting of real work: how many bounces need measuring is not
+    /// known until the projects have been saved, and a bar that reached 100% and then sat there
+    /// for a minute is exactly the "is it hung?" the phase exists to avoid. A warm run skips from
+    /// the set phases straight to 1, which takes well under a second.
+    private var analysisShare: Double {
+        options.bounceAnalyser == nil ? 0 : 0.4
+    }
+
     private func fraction(_ done: Int, of total: Int) -> Double? {
         guard total > 0 else { return nil }
-        return min(1, Double(done) / Double(total))
+        return min(1, Double(done) / Double(total)) * (1 - analysisShare)
+    }
+
+    private func analysisFraction(_ done: Int, of total: Int) -> Double? {
+        guard total > 0 else { return nil }
+        return (1 - analysisShare) + min(1, Double(done) / Double(total)) * analysisShare
     }
 }

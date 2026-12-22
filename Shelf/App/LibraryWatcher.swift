@@ -21,7 +21,11 @@ final class LibraryWatcher {
     private var watcher: FolderWatcher?
     private var consumeTask: Task<Void, Never>?
     private var flushTask: Task<Void, Never>?
-    private var callbacks: Callbacks?
+    /// Internal, like `ingest`, so a test can install callbacks and deliver the batches one
+    /// export produces. `kFSEventStreamCreateFlagIgnoreSelf` means a test that writes the files
+    /// itself receives no events at all (DESIGN.md 4.1), so there is nothing to observe
+    /// otherwise.
+    var callbacks: Callbacks?
 
     private var knownProjectFolders: [String] = []
     private var pendingProjectFolders: Set<String> = []
@@ -90,7 +94,7 @@ final class LibraryWatcher {
         watcher?.resumeToken()
     }
 
-    private func ingest(_ batch: FolderChangeBatch) {
+    func ingest(_ batch: FolderChangeBatch) {
         if batch.requiresFullRescan {
             pendingFullRescan = true
         }

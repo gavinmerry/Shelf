@@ -8,6 +8,7 @@ struct ScanState: Sendable, Equatable {
         case scanning
         case parsing
         case saving
+        case analysingBounces
         case failed(String)
     }
 
@@ -15,6 +16,8 @@ struct ScanState: Sendable, Equatable {
     var projectsFound = 0
     var setsParsed = 0
     var setsTotal = 0
+    var bouncesAnalysed = 0
+    var bouncesTotal = 0
     var currentName: String?
     var fractionComplete: Double?
     var startedAt: Date?
@@ -23,7 +26,7 @@ struct ScanState: Sendable, Equatable {
 
     var isRunning: Bool {
         switch phase {
-        case .scanning, .parsing, .saving: true
+        case .scanning, .parsing, .saving, .analysingBounces: true
         case .idle, .failed: false
         }
     }
@@ -50,6 +53,10 @@ struct ScanState: Sendable, Equatable {
                 : "Reading sets\(ShelfGlyph.ellipsis)"
         case .saving:
             return "Saving\(ShelfGlyph.ellipsis)"
+        case .analysingBounces:
+            return bouncesTotal > 0
+                ? "Measuring bounces\(ShelfGlyph.ellipsis) \(ShelfFormat.count(bouncesAnalysed)) of \(ShelfFormat.count(bouncesTotal))"
+                : "Measuring bounces\(ShelfGlyph.ellipsis)"
         case let .failed(message):
             return message
         }
@@ -61,18 +68,35 @@ struct ScanState: Sendable, Equatable {
         return currentName
     }
 
+    /// A bar alone does not read as moving during a first import of 54 bounces, so the number
+    /// is shown next to it.
+    var percentText: String? {
+        guard isRunning, let fractionComplete else { return nil }
+        return fractionComplete.formatted(.percent.precision(.fractionLength(0)))
+    }
+
     mutating func apply(_ progress: LibraryIndexProgress) {
         switch progress.phase {
         case .scanning: phase = .scanning
         case .parsing: phase = .parsing
         case .saving: phase = .saving
+        case .analysingBounces: phase = .analysingBounces
         case .finished: phase = .idle
         }
         projectsFound = progress.projectsFound
         setsParsed = progress.setsParsed
         setsTotal = progress.setsTotal
+        bouncesAnalysed = progress.bouncesAnalysed
+        bouncesTotal = progress.bouncesTotal
         currentName = progress.currentName
-        fractionComplete = progress.fractionComplete
+        fractionComplete = progress.fractionComplete ?? Self.bounceFraction(progress)
+    }
+
+    /// The analysis pass counts its files before it starts, so it always has a real percentage
+    /// even when the indexer leaves `fractionComplete` nil.
+    private static func bounceFraction(_ progress: LibraryIndexProgress) -> Double? {
+        guard progress.phase == .analysingBounces, progress.bouncesTotal > 0 else { return nil }
+        return min(1, Double(progress.bouncesAnalysed) / Double(progress.bouncesTotal))
     }
 
     mutating func begin() {
@@ -80,6 +104,8 @@ struct ScanState: Sendable, Equatable {
         projectsFound = 0
         setsParsed = 0
         setsTotal = 0
+        bouncesAnalysed = 0
+        bouncesTotal = 0
         currentName = nil
         fractionComplete = nil
         startedAt = Date()

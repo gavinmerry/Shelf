@@ -14,9 +14,17 @@ struct ScanToolbarStatus: View {
                     .opacity(model.scan.fractionComplete == nil ? 0.4 : 1)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(model.scan.statusText)
-                        .shelfFont(.small)
-                        .foregroundStyle(ShelfColor.text2)
+                    HStack(spacing: ShelfMetrics.Spacing.xs) {
+                        Text(model.scan.statusText)
+                            .shelfFont(.small)
+                            .foregroundStyle(ShelfColor.text2)
+                        if let percent = model.scan.percentText {
+                            Text(percent)
+                                .shelfFont(.small)
+                                .monospacedDigit()
+                                .foregroundStyle(ShelfColor.muted)
+                        }
+                    }
                     if let detail = model.scan.detailText {
                         Text(detail)
                             .shelfFont(.microLabel)

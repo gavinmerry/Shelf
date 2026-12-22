@@ -31,6 +31,8 @@ struct LibraryIndexProgress: Sendable, Equatable {
         case scanning
         case parsing
         case saving
+        /// Measuring the bounces whose size or modification time changed (DESIGN.md 4.9).
+        case analysingBounces
         case finished
     }
 
@@ -38,6 +40,8 @@ struct LibraryIndexProgress: Sendable, Equatable {
     var projectsFound: Int = 0
     var setsParsed: Int = 0
     var setsTotal: Int = 0
+    var bouncesAnalysed: Int = 0
+    var bouncesTotal: Int = 0
     var currentName: String?
     var fractionComplete: Double?
 
@@ -61,6 +65,9 @@ struct LibraryIndexSummary: Sendable, Equatable {
     var setsFromCache: Int = 0
     var projectsWithMissingSamples: Int = 0
     var missingSampleCount: Int = 0
+    var bouncesAnalysed: Int = 0
+    var bouncesSkipped: Int = 0
+    var bouncesFailed: Int = 0
     var duration: TimeInterval = 0
     var failures: [LibraryIndexFailure] = []
 

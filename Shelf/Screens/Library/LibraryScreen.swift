@@ -12,6 +12,7 @@ struct LibraryScreen: View {
     @State private var sortOrder = [KeyPathComparator(\LibraryRow.lastModified, order: .reverse)]
     @State private var dismissedBannerScanID: Date?
     @State private var selection: Int64?
+    @State private var thumbnails = LibraryThumbnailCache()
 
     private var rows: [LibraryRow] {
         model.visibleProjects.compactMap(LibraryRow.init).sorted(using: sortOrder)
@@ -37,6 +38,7 @@ struct LibraryScreen: View {
                 } else {
                     LibraryTable(
                         rows: rows,
+                        thumbnails: thumbnails,
                         selection: $selection,
                         sortOrder: $sortOrder,
                         onPlay: play)
@@ -51,6 +53,10 @@ struct LibraryScreen: View {
         .background(ShelfColor.background)
         .onChange(of: selection) { _, id in model.selectedProjectID = id }
         .task { if selection == nil { selection = rows.first?.id } }
+        .task {
+            thumbnails.connect(to: StoredPeaksThumbnailSource(store: model.database.library))
+        }
+        .onDisappear { thumbnails.stopRechecking() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if player.currentBounce != nil {
                 BouncePlayerBar(player: player, store: analysisStore)

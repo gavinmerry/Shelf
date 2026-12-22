@@ -20,6 +20,7 @@ final class AppModel {
     private let indexer: any LibraryIndexing
     private let watcher: LibraryWatcher
     private let fileManager: FileManager
+    private let sweepInterval: Duration
 
     // MARK: - Navigation
 
@@ -59,9 +60,14 @@ final class AppModel {
     private var scanTask: Task<Void, Never>?
     private var projectRefreshTask: Task<Void, Never>?
     private var pluginTask: Task<Void, Never>?
+    private var sweepTask: Task<Void, Never>?
     private var pendingProjectRefreshes: Set<String> = []
     private var pluginNamesByProject: [Int64: [String]] = [:]
     private var hasStarted = false
+
+    /// A backstop for whatever FSEvents misses — a network volume, a dropped event. Minutes,
+    /// not seconds: the watcher does the real work and this only has to catch the gaps.
+    static let defaultSweepInterval: Duration = .seconds(15 * 60)
 
     // MARK: - Init
 
@@ -69,12 +75,14 @@ final class AppModel {
         database: ShelfDatabase,
         indexer: any LibraryIndexing,
         watcher: LibraryWatcher = LibraryWatcher(),
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        sweepInterval: Duration = AppModel.defaultSweepInterval
     ) {
         self.database = database
         self.indexer = indexer
         self.watcher = watcher
         self.fileManager = fileManager
+        self.sweepInterval = sweepInterval
     }
 
     /// For previews and screen development: an in-memory-ish model with no indexer behind it.
@@ -95,23 +103,28 @@ final class AppModel {
 
     // MARK: - Lifecycle
 
-    /// Called from the window. Loads the database, starts folder watching and, when the
-    /// library has never been indexed, starts the first scan. Idempotent: the window can be
-    /// closed and reopened while Shelf keeps running in the menu bar.
+    /// Called from the window. Loads the database, starts folder watching, looks for audio
+    /// exported while Shelf was closed, and arms the periodic backstop. Idempotent: the window
+    /// can be closed and reopened while Shelf keeps running in the menu bar.
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
         await reload()
         await startWatchingIfEnabled()
 
-        if lastScanFinishedAt == nil, !libraryFolders.isEmpty {
-            rescan()
-        }
+        // Every launch looks for new bounces, not only the first one: the user exports while
+        // Shelf is closed. An unchanged library costs a directory walk, because a set whose
+        // size and modification time match is never re-read and a bounce whose size and
+        // modification time match is never re-measured.
+        rescan()
+        startPeriodicSweep()
     }
 
     /// Call at quit so the next launch can replay what changed in the meantime.
     func shutDown() async {
         scanTask?.cancel()
+        sweepTask?.cancel()
+        sweepTask = nil
         if let token = watcher.resumeToken() {
             try? await database.settings.setValue(token, for: AppSettingsKeys.watcherResumeToken)
         }
@@ -330,6 +343,27 @@ final class AppModel {
         scanTask?.cancel()
     }
 
+    // MARK: - Periodic sweep
+
+    private func startPeriodicSweep() {
+        sweepTask?.cancel()
+        sweepTask = Task { @MainActor [weak self, sweepInterval] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: sweepInterval)
+                guard !Task.isCancelled, let self else { return }
+                sweepForNewAudio()
+            }
+        }
+    }
+
+    /// The backstop pass, skipped outright while anything is already scanning: the point is to
+    /// catch an event the watcher never saw, not to queue work behind a run that is about to
+    /// find the same files.
+    func sweepForNewAudio() {
+        guard !scan.isBusy, !libraryFolders.isEmpty else { return }
+        rescan()
+    }
+
     private func runScan(roots: [URL]) async {
         let options = await scanOptions()
         let (stream, continuation) = AsyncStream<LibraryIndexProgress>.makeStream(
@@ -439,7 +473,9 @@ final class AppModel {
 
     /// Re-stats the folders FSEvents flagged. The paths are hints only: a folder that has gone
     /// away is handled by the indexer, never by opening anything here.
-    private func scheduleRefresh(folders: [String]) {
+    ///
+    /// Internal rather than private so a test can drive exactly what the watcher delivers.
+    func scheduleRefresh(folders: [String]) {
         pendingProjectRefreshes.formUnion(folders)
         guard projectRefreshTask == nil else { return }
         projectRefreshTask = Task { @MainActor [weak self] in

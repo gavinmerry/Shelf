@@ -9,6 +9,15 @@ import XCTest
 final class RealLibraryPlaybackUITests: ShelfUITestCase {
     @MainActor
     func testPlayingARealBounceDoesNotCrash() throws {
+        // Opt-in only. Indexing now analyses every bounce, and a real library is hours of audio:
+        // in a Debug build that is minutes of work, which blows the test timeout and restarts the
+        // runner, taking unrelated tests down with it. Run it deliberately:
+        //   xcodebuild ... TEST_RUNNER_SHELF_REAL_LIBRARY_TESTS=1 \
+        //     -only-testing:ShelfUITests/RealLibraryPlaybackUITests test
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["SHELF_REAL_LIBRARY_TESTS"] == "1",
+            "Set TEST_RUNNER_SHELF_REAL_LIBRARY_TESTS=1 to run against the real library")
+
         let root = ProcessInfo.processInfo.environment["SHELF_REAL_LIBRARY"]
             ?? "\(NSHomeDirectory())/Music/Ableton"
         try XCTSkipUnless(

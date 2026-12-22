@@ -11,6 +11,7 @@ struct LibraryTable: View {
     @Environment(AppModel.self) private var model
 
     let rows: [LibraryRow]
+    let thumbnails: LibraryThumbnailCache
     @Binding var selection: Int64?
     @Binding var sortOrder: [KeyPathComparator<LibraryRow>]
     let onPlay: (LibraryRow) -> Void
@@ -27,6 +28,12 @@ struct LibraryTable: View {
                         : "No bounce in this project yet")
             }
             .width(44)
+
+            // Next to the play button, because it previews the bounce that button plays.
+            TableColumn("BOUNCE") { row in
+                LibraryThumbnailCell(row: row, cache: thumbnails)
+            }
+            .width(LibraryWaveformThumbnail.size.width + ShelfMetrics.Spacing.m)
 
             TableColumn("PROJECT", sortUsing: KeyPathComparator(\LibraryRow.name)) { row in
                 VStack(alignment: .leading, spacing: ShelfMetrics.Spacing.xs) {
@@ -103,6 +110,38 @@ struct LibraryTable: View {
             Button("Show in Finder") { LibraryActions.showInFinder(row) }
             Button("Copy path") { LibraryActions.copyPath(row) }
         }
+    }
+}
+
+/// One row's waveform preview.
+///
+/// The thumbnail is loaded when the cell appears rather than for the whole library up front, so
+/// scrolling 211 projects costs what is on screen. It is kept in the cell's own state so that one
+/// row's thumbnail arriving does not redraw the others.
+private struct LibraryThumbnailCell: View {
+    let row: LibraryRow
+    let cache: LibraryThumbnailCache
+
+    @State private var thumbnail: LibraryThumbnail?
+
+    var body: some View {
+        LibraryWaveformThumbnail(envelope: thumbnail?.envelope, projectName: row.name)
+            .task(id: Key(projectID: row.id, generation: cache.generation)) {
+                // The table reuses cells, so start from what is known about *this* project
+                // rather than leaving the last one's waveform on screen.
+                thumbnail = cache.known(projectID: row.id)
+                if case .ready = thumbnail { return }
+                let loaded = await cache.thumbnail(for: row)
+                guard !Task.isCancelled else { return }
+                thumbnail = loaded
+            }
+    }
+
+    /// Re-runs the load when the row changes, and when the cache drops the entries that found
+    /// nothing — which is how thumbnails appear behind a first import that is still analysing.
+    private struct Key: Equatable {
+        let projectID: Int64
+        let generation: Int
     }
 }
 

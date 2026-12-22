@@ -53,9 +53,16 @@ struct RealLibraryMeasurement {
         let bounces = try await database.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM bounce") ?? 0
         }
+        let analysedBounces = try await database.read { db in
+            try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM bounce WHERE hash IS NOT NULL AND peaks_path IS NOT NULL")
+                ?? 0
+        }
         print("""
             [shelf] ROWS project=\(projects.count) set_file=\(sets) (unparsed \(unparsed)) \
-            sample_ref=\(samples) plugin_use=\(plugins) bounce=\(bounces)
+            sample_ref=\(samples) plugin_use=\(plugins) \
+            bounce=\(bounces) (analysed \(analysedBounces))
             """)
         for failure in cold.failures.prefix(20) {
             print("[shelf] FAILURE \(failure.path): \(failure.reason)")
@@ -94,6 +101,9 @@ struct RealLibraryMeasurement {
             [shelf] \(label) \(root.path): projects=\(summary.projectsIndexed) \
             parsed=\(summary.setsParsed) cached=\(summary.setsFromCache) \
             failures=\(summary.failures.count) \
+            bouncesAnalysed=\(summary.bouncesAnalysed) \
+            bouncesSkipped=\(summary.bouncesSkipped) \
+            bouncesFailed=\(summary.bouncesFailed) \
             projectsWithMissingSamples=\(summary.projectsWithMissingSamples) \
             missingSamples=\(summary.missingSampleCount) \
             duration=\(String(format: "%.2f", summary.duration))s
