@@ -9,29 +9,32 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Deliberately one job, not three. Every step here needs a macOS arm64 runner, and GitHub warns
+# those are capacity constrained — three jobs means queueing for three runners and three chances
+# to be starved, which is exactly what happened: all three were cancelled after ~15 minutes of
+# queueing while doing about 11 minutes of actual work between them. One runner, run in sequence,
+# costs a little wall-clock when capacity is free and is far more likely to finish when it is not.
+# The steps stay separate so a failure still says which part broke.
 jobs:
-  core:
-    name: ShelfCore (swift test)
+  macos:
+    name: Build and test
     runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+
       - name: Versions
         run: swift --version && xcodebuild -version
-      - name: Build
+
+      - name: ShelfCore build
         working-directory: ShelfCore
         run: swift build
-      - name: Test
+
+      - name: ShelfCore tests
         working-directory: ShelfCore
         run: swift test
 
-  app:
-    name: Shelf.app (xcodebuild)
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v5
-      - name: Versions
-        run: swift --version && xcodebuild -version
-      - name: Build and unit test
+      - name: App unit tests
         run: |
           xcodebuild \
             -project Shelf.xcodeproj \
@@ -42,20 +45,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             -only-testing:ShelfTests \
             test
-      - name: Fail if the project file changed
-        run: git diff --exit-code -- Shelf.xcodeproj
 
-  ui:
-    name: Shelf.app (XCUITest)
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v5
-      - name: Versions
-        run: swift --version && xcodebuild -version
       # No CODE_SIGNING_ALLOWED=NO here: a macOS UI-test runner must be signed, and is killed
-      # before it can connect without it. Ad-hoc signing (CODE_SIGN_IDENTITY "-") needs no
-      # Apple account. Every test drives a throwaway database, never a real library.
-      - name: UI test
+      # before it can connect without it. Ad-hoc signing needs no Apple account. Every UI test
+      # drives a throwaway database, never a real library.
+      - name: UI tests
         run: |
           xcodebuild \
             -project Shelf.xcodeproj \
@@ -65,3 +59,6 @@ jobs:
             -derivedDataPath build/DerivedData \
             -only-testing:ShelfUITests \
             test
+
+      - name: Fail if the project file changed
+        run: git diff --exit-code -- Shelf.xcodeproj
