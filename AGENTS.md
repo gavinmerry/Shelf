@@ -94,6 +94,36 @@ Accelerate path. A delay that looks like a bug in Debug is imperceptible in Rele
 When a user reports a fix "didn't work", check the binary's timestamp against the commit *before*
 re-opening the investigation.
 
+### Running the tests
+
+```bash
+# Package — 407 tests across ShelfCore and ShelfPlatform
+cd ShelfCore && swift test
+
+# App unit tests
+xcodebuild -project Shelf.xcodeproj -scheme Shelf -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+  CODE_SIGNING_ALLOWED=NO -only-testing:ShelfTests test
+
+# UI tests — note the absent CODE_SIGNING_ALLOWED=NO. A macOS UI-test runner
+# must be signed or it is killed before it can connect to the app.
+xcodebuild -project Shelf.xcodeproj -scheme Shelf -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+  -only-testing:ShelfUITests test
+```
+
+Two suites are gated behind environment variables and skipped by default, because CI has no Ableton
+library and a real one is hours of audio:
+
+```bash
+SHELF_REAL_LIBRARY=~/Music/Ableton swift test --filter RealLibraryMeasurement
+TEST_RUNNER_SHELF_REAL_LIBRARY_TESTS=1 xcodebuild … \
+  -only-testing:ShelfUITests/RealLibraryPlaybackUITests
+```
+
+Leave them opt-in. See issue #13 for why running them is currently an act of memory, and #14 for why
+the UI one blows its timeout in Debug.
+
 ### Inspecting the library database
 
 It is in WAL mode. Copying `library.db` alone leaves every recent commit behind in
