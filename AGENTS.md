@@ -23,6 +23,44 @@ bd close <id>         # Complete work
 bd dolt push          # Push beads data to remote
 ```
 
+## File bugs and follow-ups as GitHub issues
+
+Anything you find and do not fix in the same change — a bug, a gap, a deferred decision, a test
+you had to weaken — goes in the repo's issues with labels. Beads is a local Dolt database and is
+invisible on github.com, so a finding that lives only in a bead is effectively lost to anyone not
+sitting at this machine.
+
+```bash
+gh issue create --title "..." --label bug --body "..."
+gh issue list --label bug
+```
+
+**Labels in use.** `bug`, `enhancement`, `documentation`, `accessibility`, `question`,
+`good first issue`, `help wanted`, `duplicate`, `invalid`, `wontfix`, plus three for this project:
+
+| Label | Use for |
+|---|---|
+| `phase-2` | Backups and archive — deferred by DESIGN.md §10 |
+| `phase-3` | Audio extras and SoundCloud — deferred by DESIGN.md §10 |
+| `needs-fixture` | Cannot be tested until a suitable Live set exists in `fixtures/` (frozen tracks, VST2, Live 10/11, Core Library samples) |
+
+Add a label rather than inventing a new one for a single issue; create one only when a category
+genuinely recurs.
+
+**Keep the two trackers tied together.** Beads stays the working tracker for decomposing active
+work; GitHub issues are the durable, visible record. When something exists in both, link it:
+
+```bash
+bd update <bead-id> --external-ref "gh-<issue-number>"
+```
+
+and name the bead id in the issue body. Issues #2 and #3 are the worked example.
+
+**Write the issue so it is actionable later.** What is wrong, how it surfaced, what it currently
+costs, and a suggested fix. "StarRating accessibility" is a reminder; an issue explaining that the
+value reads as empty, that a test therefore has to query the database instead of the UI, and that
+VoiceOver should be checked before changing anything, is a task someone can pick up cold.
+
 ## Rebuild the app after changing code
 
 **Never ask the user to test a build you have not just rebuilt.** This has wasted their time twice:

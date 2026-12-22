@@ -9,6 +9,7 @@
 - **Archive collect rewrites `.als` files:** use a targeted edit of the sample `FileRef` values only and keep every other byte identical. Test thoroughly.
 - **Open questions** are listed in `DESIGN.md` §11. Check them (e.g. the SoundCloud secret link, the scale index table) rather than guessing, and update the spec when they're answered.
 - **Keep `DESIGN.md` current** when a decision changes.
+- **File what you don't fix as a GitHub issue**, with labels (`bug`, `enhancement`, `accessibility`, `phase-2`, `phase-3`, `needs-fixture`, …). Beads is a local database and invisible on github.com, so a finding that lives only in a bead is lost to anyone not at this machine. Link the two with `bd update <id> --external-ref "gh-<n>"`. Say what is wrong, how it surfaced, what it costs and a suggested fix — see issues #2 and #3. Details in `AGENTS.md`.
 - **Rebuild before asking the user to test.** Never point them at a build you haven't just rebuilt — it has twice produced "it's still broken" reports against binaries that predated the fix. Rebuild, state the build time, and check it against the change. Give them the **Release** build for anything touching audio: analysis is ~106× slower in Debug, so a delay that looks like a bug there is imperceptible in Release. If a fix is reported as not working, compare the binary's timestamp to the commit before reinvestigating. Details in `AGENTS.md`.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:cdcea925 -->
