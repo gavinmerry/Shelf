@@ -23,6 +23,46 @@ bd close <id>         # Complete work
 bd dolt push          # Push beads data to remote
 ```
 
+## Rebuild the app after changing code
+
+**Never ask the user to test a build you have not just rebuilt.** This has wasted their time twice:
+once they re-tested a crash against a binary built before the fix, and once they saw the measuring
+spinner from a Release app built five hours before the change that removed it. Both times the fix
+was correct and the report was "it's still broken".
+
+After any change you want verified in the running app:
+
+```bash
+# Debug — what the UI tests use
+xcodebuild -project Shelf.xcodeproj -scheme Shelf -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build/DerivedData build
+
+# Release — what the user should actually run
+xcodebuild -project Shelf.xcodeproj -scheme Shelf -configuration Release \
+  -derivedDataPath build/Rel build
+open build/Rel/Build/Products/Release/Shelf.app
+```
+
+Then state the build time, and check it against the change:
+
+```bash
+stat -f 'built: %Sm' build/Rel/Build/Products/Release/Shelf.app/Contents/MacOS/Shelf
+```
+
+**Hand the user the Release build for anything involving audio.** Analysis is ~106× slower in
+Debug (11× realtime versus 1165×), because the loudness maths is hand-written scalar Swift with no
+Accelerate path. A delay that looks like a bug in Debug is imperceptible in Release.
+
+When a user reports a fix "didn't work", check the binary's timestamp against the commit *before*
+re-opening the investigation.
+
+### Inspecting the library database
+
+It is in WAL mode. Copying `library.db` alone leaves every recent commit behind in
+`library.db-wal`, so the copy looks stale — this produced a confident but wrong "the cache is
+empty" conclusion. Copy `library.db`, `library.db-wal` and `library.db-shm` together, or query the
+live file with `sqlite3`, which reads the log.
+
 ## Non-Interactive Shell Commands
 
 **ALWAYS use non-interactive flags** with file operations to avoid hanging on confirmation prompts.

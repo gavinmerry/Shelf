@@ -9,6 +9,7 @@
 - **Archive collect rewrites `.als` files:** use a targeted edit of the sample `FileRef` values only and keep every other byte identical. Test thoroughly.
 - **Open questions** are listed in `DESIGN.md` §11. Check them (e.g. the SoundCloud secret link, the scale index table) rather than guessing, and update the spec when they're answered.
 - **Keep `DESIGN.md` current** when a decision changes.
+- **Rebuild before asking the user to test.** Never point them at a build you haven't just rebuilt — it has twice produced "it's still broken" reports against binaries that predated the fix. Rebuild, state the build time, and check it against the change. Give them the **Release** build for anything touching audio: analysis is ~106× slower in Debug, so a delay that looks like a bug there is imperceptible in Release. If a fix is reported as not working, compare the binary's timestamp to the commit before reinvestigating. Details in `AGENTS.md`.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:cdcea925 -->
 ## Beads Issue Tracker
