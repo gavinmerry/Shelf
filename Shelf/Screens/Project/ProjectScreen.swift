@@ -46,12 +46,13 @@ struct ProjectScreen: View {
                 failureBanner
 
                 // DESIGN.md §3.2 puts the Bounces panel here, under the stats. The SoundCloud
-                // strip and the note pins that sit inside it are Phase 3 and are omitted.
+                // strip is still Phase 3 and is omitted; note pins are wired in (#46).
                 BouncePlayerPanel(
                     items: detail.bounces,
                     selection: bounceBinding(projectID: projectID),
                     player: player,
-                    store: analysisStore)
+                    store: analysisStore,
+                    notePins: model.database.notePins)
 
                 bottomRow(summary: summary, projectID: projectID)
             }

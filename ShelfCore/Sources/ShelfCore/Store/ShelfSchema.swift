@@ -15,7 +15,8 @@ public enum ShelfSchema {
     /// Deliberately only `destination`. A migration is appended per feature that ships, not one
     /// speculative migration for the whole of Phase 2: `snapshot`, `save_log`, `archive` and
     /// `archive_copy` are added by the migrations that come with the code using them, so no column
-    /// is frozen before anything has read it. Phase 3 still owes `note_pin` and `soundcloud_upload`.
+    /// is frozen before anything has read it. Phase 3's `note_pin` and `soundcloud_upload` arrived
+    /// the same way, in v6 and v7.
     public static let v2 = "v2-destinations"
     /// Phase 2: the snapshot engine (DESIGN.md §5).
     ///

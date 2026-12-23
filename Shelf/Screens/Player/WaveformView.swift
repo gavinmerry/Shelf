@@ -60,6 +60,12 @@ struct WaveformView: View {
     var style: WaveformStyle = .compact
     var isInteractive: Bool = true
     var onScrub: (WaveformScrubPhase, Double) -> Void = { _, _ in }
+    /// Option-click, as a 0…1 fraction of the file. Note pins use it (DESIGN.md §7, GitHub #46).
+    ///
+    /// A plain click scrubs, which Phase 1 established and people will already expect, so pinning
+    /// takes the modifier. The default does nothing, so every other waveform in the app — the
+    /// player bar, the Library row thumbnails — is unaffected.
+    var onOptionClick: ((Double) -> Void)?
 
     @State private var isDragging = false
 
@@ -69,6 +75,12 @@ struct WaveformView: View {
                 draw(&context, size: size)
             }
             .contentShape(Rectangle())
+            // Option-click first: a modified tap would otherwise be swallowed by the drag gesture,
+            // which takes any click at all. `.modifiers` means it only fires when option is held,
+            // so unmodified clicks fall through to scrubbing untouched.
+            .gesture(
+                optionClickGesture(width: proxy.size.width),
+                including: isInteractive && onOptionClick != nil ? .all : .none)
             .gesture(scrubGesture(width: proxy.size.width), including: isInteractive ? .all : .none)
         }
         .frame(height: style.height)
@@ -121,6 +133,17 @@ struct WaveformView: View {
                 with: .color(ShelfColor.waveformPlayhead)
             )
         }
+    }
+
+    /// Option-click, reported as a fraction. `SpatialTapGesture` carries the location a plain
+    /// `TapGesture` does not, which is the whole point: a pin lands where the pointer was, not at
+    /// the playhead.
+    private func optionClickGesture(width: CGFloat) -> some Gesture {
+        SpatialTapGesture()
+            .modifiers(.option)
+            .onEnded { value in
+                onOptionClick?(fraction(at: value.location.x, width: width))
+            }
     }
 
     private func scrubGesture(width: CGFloat) -> some Gesture {

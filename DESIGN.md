@@ -288,7 +288,8 @@ Goal: one self-contained, verified zip per project that opens on any Mac with no
   - stereo correlation
 - **Live meters during playback:** L/R peak bars, momentary/short-term loudness, correlation.
 - **A/B:** switch between two bounces at the same position. **Match loudness** applies a gain offset from the difference in integrated LUFS.
-- **Note pins:** click on a waveform to add a timestamped note. Pins show as numbered markers and a list.
+- **Note pins:** add a timestamped note to a bounce. Pins show as numbered markers over the waveform and a list beneath it. Two ways in, because Phase 1 already made a plain waveform click **scrub** and that is what people will expect: an **Add note** button pins at the playhead (discoverable, keyboard-reachable), and **option-click** on the waveform pins at any moment. A plain click still scrubs. Pins belong to a bounce row (`note_pin.bounce_id`), so a bounce file the indexer has not seen cannot carry one and the controls are hidden for it rather than shown and broken.
+  - **Still open:** collision handling. The mockup draws pins at percentage positions with none, so two notes within ~22px overlap — decide whether they cluster, stagger, or collapse into a count.
 
 ---
 

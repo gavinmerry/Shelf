@@ -1,3 +1,4 @@
+import ShelfCore
 import SwiftUI
 
 /// The bounce tabs, newest first (DESIGN.md §3.2).
@@ -29,8 +30,12 @@ struct BounceTabStrip: View {
 /// It starts the background analysis for whichever bounce is selected and loads the player on
 /// first play, so the window's bar and this panel stay in step.
 ///
-/// A/B comparison with loudness matching, and note pins, are Phase 3. The trailing end of the
-/// header row and the sixth cell of the meter grid are where they go, so neither is used here.
+/// A/B comparison with loudness matching is Phase 3. The trailing end of the header row and the
+/// sixth cell of the meter grid are where it goes, so neither is used here.
+///
+/// **Note pins** (DESIGN.md §7) are wired in when `notePins` is supplied and the selected bounce is
+/// a row the indexer has seen — a pin belongs to `note_pin.bounce_id`, so a file with no row has
+/// nowhere to put one.
 struct BouncePlayerPanel: View {
     /// How far the skip buttons move. Ten seconds is the common step and what #9 asks for; the
     /// key bindings that will share it are a separate change (#8).
@@ -40,6 +45,14 @@ struct BouncePlayerPanel: View {
     @Binding var selection: URL?
     let player: BouncePlayer
     let store: BounceAnalysisStore
+    /// Omitted by the previews and by anything with no database behind it, which turns pins off
+    /// rather than showing an empty list that cannot be added to.
+    var notePins: NotePinStore?
+
+    @State private var pins: [NotePinRecord] = []
+    /// The timestamp a composer is open for. Non-nil means the sheet is up.
+    @State private var composingAt: Double?
+    @State private var pinFailure: String?
 
     var body: some View {
         ShelfCard(.panel, spacing: ShelfMetrics.Spacing.xl) {
@@ -49,12 +62,25 @@ struct BouncePlayerPanel: View {
         .task(id: selection) {
             if let selection { store.analyse(selection) }
         }
+        .task(id: selectedBounceID) {
+            await loadPins()
+        }
         .onAppear {
             if selection == nil { selection = items.first?.url }
         }
         .onChange(of: items) { _, newItems in
             if let selection, newItems.contains(where: { $0.url == selection }) { return }
             selection = newItems.first?.url
+        }
+        .sheet(isPresented: composerBinding) {
+            NotePinComposer(
+                seconds: composingAt ?? 0,
+                onSave: { text in
+                    let seconds = composingAt ?? 0
+                    composingAt = nil
+                    Task { await addPin(at: seconds, text: text) }
+                },
+                onCancel: { composingAt = nil })
         }
     }
 
@@ -115,10 +141,23 @@ struct BouncePlayerPanel: View {
                     progress: transport.progress,
                     duration: transport.duration,
                     style: .large,
-                    onScrub: scrub)
+                    onScrub: scrub,
+                    onOptionClick: canPin ? { fraction in
+                        beginComposing(at: fraction * transport.duration)
+                    } : nil)
+                    // The markers sit over the waveform rather than being drawn by it: a Canvas
+                    // stroke cannot be hovered, clicked or reached by keyboard, and these are
+                    // controls.
+                    .overlay(alignment: .topLeading) {
+                        NotePinsOverlay(
+                            pins: pins,
+                            duration: transport.duration,
+                            onSelect: { pin in seek(to: pin.seconds) })
+                    }
             }
             WaveformRuler(duration: transport.duration)
             seekControls
+            if canPin || !pins.isEmpty { notePinSection }
         }
         // A floor so the waveform cannot be squeezed to nothing once the meters stop shrinking.
         .frame(minWidth: 240, maxWidth: .infinity)
@@ -138,10 +177,35 @@ struct BouncePlayerPanel: View {
             TransportButton(symbol: "repeat", title: "Loop", isOn: player.isLooping) {
                 player.isLooping.toggle()
             }
+            if canPin {
+                // The discoverable half of the gesture (DESIGN.md §7): a visible button, reachable
+                // by keyboard, that pins at the playhead. Option-clicking the waveform pins
+                // anywhere; a plain click still scrubs.
+                TransportButton(symbol: "text.bubble", title: "Add note") {
+                    beginComposing(at: transport.position)
+                }
+            }
             Spacer(minLength: ShelfMetrics.Spacing.l)
             timeReadout
         }
         .disabled(selection == nil)
+    }
+
+    /// The list under the ruler, and whatever went wrong last time.
+    @ViewBuilder
+    private var notePinSection: some View {
+        VStack(alignment: .leading, spacing: ShelfMetrics.Spacing.s) {
+            NotePinList(
+                pins: pins,
+                onPlay: { pin in seek(to: pin.seconds) },
+                onDelete: { pin in Task { await removePin(pin) } })
+            if let pinFailure {
+                Text(pinFailure)
+                    .shelfFont(.small)
+                    .foregroundStyle(ShelfColor.danger.foreground)
+            }
+        }
+        .padding(.top, ShelfMetrics.Spacing.s)
     }
 
     /// `2:14 / 6:12` and `−3:58`. The bar has the elapsed figure but the project page had no
@@ -187,6 +251,74 @@ struct BouncePlayerPanel: View {
         .frame(maxWidth: .infinity)
         .frame(height: WaveformStyle.large.height)
         .shelfSurface(.sunken)
+    }
+
+    // MARK: - Note pins
+
+    /// The `bounce` row the selection is, if the indexer has seen it.
+    private var selectedBounceID: Int64? {
+        guard let selection else { return nil }
+        return items.first { $0.url == selection }?.bounceID
+    }
+
+    /// Pins need somewhere to live and something to belong to.
+    private var canPin: Bool { notePins != nil && selectedBounceID != nil }
+
+    private var composerBinding: Binding<Bool> {
+        Binding(get: { composingAt != nil }, set: { if !$0 { composingAt = nil } })
+    }
+
+    /// Clamped into the file: option-clicking the very edge, or hitting Add note before anything
+    /// has loaded, must not write a pin outside the bounce it belongs to.
+    private func beginComposing(at seconds: Double) {
+        guard canPin else { return }
+        let duration = transport.duration
+        composingAt = duration > 0 ? min(max(0, seconds), duration) : 0
+    }
+
+    private func loadPins() async {
+        guard let notePins, let bounceID = selectedBounceID else {
+            pins = []
+            return
+        }
+        do {
+            pins = try await notePins.pins(bounceID: bounceID)
+            pinFailure = nil
+        } catch {
+            pins = []
+            pinFailure = "Those notes could not be read: \(error.localizedDescription)"
+        }
+    }
+
+    private func addPin(at seconds: Double, text: String) async {
+        guard let notePins, let bounceID = selectedBounceID else { return }
+        do {
+            // The duration goes in so the store clamps too: this view's own clamp is about the
+            // pointer landing outside the waveform, and the store's is about the record never
+            // claiming a moment the file does not have.
+            _ = try await notePins.addPin(
+                bounceID: bounceID,
+                seconds: seconds,
+                text: text,
+                duration: transport.duration > 0 ? transport.duration : nil)
+            pinFailure = nil
+        } catch {
+            pinFailure = "That note could not be saved: \(error.localizedDescription)"
+        }
+        // Re-read rather than appending: the store sorts by time, and a pin added before an
+        // existing one has to renumber the markers.
+        await loadPins()
+    }
+
+    private func removePin(_ pin: NotePinRecord) async {
+        guard let notePins, let id = pin.id else { return }
+        do {
+            try await notePins.removePin(id: id)
+            pinFailure = nil
+        } catch {
+            pinFailure = "That note could not be deleted: \(error.localizedDescription)"
+        }
+        await loadPins()
     }
 
     // MARK: - Playback
