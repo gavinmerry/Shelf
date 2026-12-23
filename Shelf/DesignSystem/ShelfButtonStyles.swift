@@ -169,6 +169,52 @@ struct PlayButton: View {
     }
 }
 
+/// The 28pt circular controls that sit beside the play button: jump to start, skip, loop.
+///
+/// Same outlined circle as `PlayButton`'s quiet form, so the transport reads as one family. A
+/// toggle (loop) turns accent when it is on and carries `.isSelected`, which is what VoiceOver
+/// and the UI tests read the state from — a tinted glyph alone would say nothing.
+struct TransportButton: View {
+    private let symbol: String
+    private let title: String
+    private let isOn: Bool
+    private let diameter: CGFloat
+    private let action: () -> Void
+
+    init(
+        symbol: String,
+        title: String,
+        isOn: Bool = false,
+        diameter: CGFloat = 28,
+        action: @escaping () -> Void
+    ) {
+        self.symbol = symbol
+        self.title = title
+        self.isOn = isOn
+        self.diameter = diameter
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: diameter * 0.42))
+                .foregroundStyle(isOn ? ShelfColor.accent : ShelfColor.text2)
+                .frame(width: diameter, height: diameter)
+                .overlay {
+                    Circle().strokeBorder(
+                        isOn ? ShelfColor.accent : ShelfColor.circleBorder,
+                        lineWidth: 1)
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+        .help(title)
+    }
+}
+
 #Preview("Buttons") {
     VStack(alignment: .leading, spacing: 16) {
         ShelfSectionLabel("Header")
@@ -196,6 +242,10 @@ struct PlayButton: View {
             PlayButton(isProminent: true) {}
             PlayButton(isPlaying: true, isProminent: true, diameter: 40) {}
             PlayButton(isPlaying: true, isProminent: true, diameter: 52) {}
+            TransportButton(symbol: "backward.end.fill", title: "Jump to start") {}
+            TransportButton(symbol: "gobackward.10", title: "Back 10 seconds") {}
+            TransportButton(symbol: "goforward.10", title: "Forward 10 seconds") {}
+            TransportButton(symbol: "repeat", title: "Loop", isOn: true) {}
         }
     }
     .padding(20)

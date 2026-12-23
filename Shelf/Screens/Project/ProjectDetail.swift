@@ -19,6 +19,9 @@ struct ProjectDetail: Sendable {
     var liveDeviceNames: [String] = []
     var parseFailure: String?
 
+    /// Newest first, ready for the Bounces panel's tab strip.
+    var bounces: [BouncePanelItem] = []
+
     var sampleCounts: [SampleRefRecord.Status: Int] = [:]
     var inProjectSampleBytes: Int64 = 0
     /// Deduplicated by (name, uid), instance counts summed.
@@ -103,6 +106,7 @@ struct ProjectDetailLoader: Sendable {
         detail.currentSet = current
 
         detail.versions = try await versions(sets: sets, currentSetID: current?.id, library: library)
+        detail.bounces = BouncePanelItem.items(from: try await library.bounces(projectID: projectID))
 
         if let setID = current?.id {
             detail.pluginUses = Self.deduplicated(try await library.pluginUses(setID: setID))
