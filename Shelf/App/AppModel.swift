@@ -31,6 +31,9 @@ final class AppModel {
     var selectedProjectID: Int64?
     /// Non-nil while the full project page is showing instead of the library table.
     private(set) var openProjectID: Int64?
+    /// The project the Archive screen's queue has selected. Held here rather than in the screen
+    /// so the project page's **Archive…** can choose one before switching tabs (GitHub #48).
+    var archiveSelection: Int64?
 
     // MARK: - Library
 
@@ -321,6 +324,17 @@ final class AppModel {
 
     func closeProject() {
         openProjectID = nil
+    }
+
+    /// Hands a project to the Archive screen's queue and goes there (GitHub #48).
+    ///
+    /// **Archive… navigates, it does not archive.** The wizard is where the options and the
+    /// confirmation live (DESIGN.md §6), and a button on the project page that started rewriting
+    /// sets without showing either would be the wrong thing for the riskiest action in the app.
+    func archiveProject(id: Int64) {
+        archiveSelection = id
+        openProjectID = nil
+        selectedTab = .archive
     }
 
     func show(_ tab: ShelfTab) {
