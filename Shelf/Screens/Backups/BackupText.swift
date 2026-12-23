@@ -127,6 +127,17 @@ enum BackupText {
     static let deduplicationNote =
         "Identical files are stored once, so 40 snapshots of a project cost little more than one."
 
+    /// `daily 30 · weekly 26 · forever`, or `· monthly` when the tail is being thinned.
+    ///
+    /// The tail word is not decoration. This read "forever" unconditionally until the tail became
+    /// a choice (GitHub #25), at which point it would have described a policy that deletes
+    /// history as one that keeps it — the panel lying about the destructive option being exactly
+    /// the wrong way round.
+    static func retentionSummary(_ policy: SnapshotRetentionPolicy) -> String {
+        let tail = policy.tail == .monthly ? "monthly" : "forever"
+        return "daily \(policy.dailyCount) · weekly \(policy.weeklyCount) · \(tail)"
+    }
+
     // MARK: - What a manual run did (GitHub #48)
 
     /// Counts snapshots, not projects: one project written to two destinations is two snapshots,
