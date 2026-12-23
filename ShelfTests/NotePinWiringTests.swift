@@ -147,3 +147,60 @@ struct NotePinWiringTests {
         #expect(stored.map(\.seconds) == [0, 100], "Both ends clamp, and they come back in order")
     }
 }
+
+/// Where colliding markers go (GitHub #56).
+///
+/// Pure positions in, row indices out — so the packing is a test rather than something you have to
+/// squint at on a waveform.
+@Suite("Note pin marker rows")
+struct NotePinLayoutTests {
+    @Test("Markers far apart all sit on the top row")
+    func spacedMarkersShareARow() {
+        let rows = NotePinLayout.rows(forPositions: [0, 50, 100, 400])
+        #expect(rows == [0, 0, 0, 0])
+    }
+
+    /// The case from the issue: two notes within a marker's width of each other.
+    @Test("A colliding marker steps down a row")
+    func collidingMarkersStagger() {
+        // 10pt apart, against a 22pt minimum.
+        let rows = NotePinLayout.rows(forPositions: [100, 110])
+        #expect(rows == [0, 1], "The second must not land on top of the first")
+    }
+
+    /// Three in a cluster need three rows; the fourth, clear of them, returns to the top.
+    @Test("A cluster grows downward and then releases")
+    func aClusterGrowsAndReleases() {
+        let rows = NotePinLayout.rows(forPositions: [100, 105, 110, 400])
+        #expect(rows == [0, 1, 2, 0], "Row 0 is free again once there is room on it")
+    }
+
+    /// Only grows where notes actually cluster — a later marker reuses the topmost row that has
+    /// space rather than continuing downward.
+    @Test("A marker takes the topmost row with room, not the next one down")
+    func reusesTheTopmostFreeRow() {
+        //        0    1      2 (clear of 0 but not of 1)
+        let rows = NotePinLayout.rows(forPositions: [100, 110, 130])
+        #expect(rows == [0, 1, 0], "130 is 30 from 100, so row 0 has room")
+    }
+
+    @Test("Exactly the minimum spacing counts as clear")
+    func theBoundaryIsInclusive() {
+        let rows = NotePinLayout.rows(
+            forPositions: [100, 100 + NotePinLayout.minimumSpacing])
+        #expect(rows == [0, 0])
+    }
+
+    @Test("Nothing to lay out is not a crash")
+    func emptyIsEmpty() {
+        #expect(NotePinLayout.rows(forPositions: []).isEmpty)
+        #expect(NotePinLayout.rows(forPositions: [42]) == [0])
+    }
+
+    /// Identical timestamps are legal — two notes on the same moment — and must each stay clickable.
+    @Test("Markers at the same position each get their own row")
+    func identicalPositionsAllStagger() {
+        let rows = NotePinLayout.rows(forPositions: [100, 100, 100])
+        #expect(rows == [0, 1, 2])
+    }
+}
