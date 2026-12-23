@@ -3,12 +3,16 @@ import SwiftUI
 
 /// The **Backup rules** panel (DESIGN.md §3.3).
 ///
-/// The rules are global, not per destination. The mockup's NAS card reads "Weekly · Sun 02:00",
-/// but §3.3's rules panel and §5 both describe one schedule and §9's `destination` has no
-/// schedule column — so the spec wins and the card text is treated as flavour. Recorded as an
-/// open question in DESIGN.md §11 and GitHub #18; per-destination schedules would be additive.
+/// The rules are global, not per destination, and that is now settled rather than assumed
+/// (DESIGN.md §11, GitHub #18): §3.3's rules panel and §5 both describe one schedule, §9's
+/// `destination` has no schedule column and none is being added, and the mockup's "Weekly · Sun
+/// 02:00" on the NAS card was flavour. Every destination card shows *this* rule instead. Per
+/// destination schedules remain additive if they are ever wanted.
 struct BackupRulesPanel: View {
     let database: ShelfDatabase
+    /// Called after a rule is written, so the destination cards' schedule line does not sit stale
+    /// while this panel shows the new one.
+    var onChanged: () -> Void = {}
 
     @State private var backsUpWhenLiveQuits = true
     @State private var runsDaily = true
@@ -83,7 +87,18 @@ struct BackupRulesPanel: View {
         }
     }
 
-    private func save<Value>(_ key: SettingsKey<Value>, _ value: Value) {
-        Task { try? await database.settings.setValue(value, for: key) }
+    /// Writes the key, then tells the screen so the destination cards' schedule line follows.
+    ///
+    /// The write is skipped when the value already is what is stored. `onChange` also fires when
+    /// `load` puts a stored value into a toggle that was showing the default, and reloading the
+    /// whole screen for a rule nobody touched would re-probe every destination — which can mean
+    /// waiting out a dead network mount.
+    private func save<Value: Equatable>(_ key: SettingsKey<Value>, _ value: Value) {
+        Task {
+            let stored = try? await database.settings.value(for: key)
+            guard stored != value else { return }
+            try? await database.settings.setValue(value, for: key)
+            onChanged()
+        }
     }
 }

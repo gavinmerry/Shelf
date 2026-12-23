@@ -73,11 +73,14 @@ struct BackupsScreen: View {
         DestinationsPanel(
             destinations: loader.destinations,
             status: { loader.status(for: $0) },
+            schedule: loader.schedule,
             onChanged: { Task { await reload() } })
     }
 
     private var rules: some View {
-        BackupRulesPanel(database: model.database)
+        BackupRulesPanel(
+            database: model.database,
+            onChanged: { Task { await reload() } })
     }
 
     private var snapshots: some View {

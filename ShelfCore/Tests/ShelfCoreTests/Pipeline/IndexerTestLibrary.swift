@@ -30,6 +30,26 @@ struct IndexerTestLibrary {
 
     var projectsRoot: URL { root.appendingPathComponent("My Projects", isDirectory: true) }
 
+    /// Reports a file as present only when it really exists *and* sits inside this throwaway
+    /// library. Without it, the fixture's absolute `Path` values resolve on the developer's Mac and
+    /// the five missing samples vanish (fixtures/README.md).
+    var existenceChecker: RootScopedExistenceChecker {
+        RootScopedExistenceChecker([root, root.resolvingSymlinksInPath()])
+    }
+
+    /// An indexer wired to this library: its User Library root, no pack roots, and the scoped
+    /// existence check above.
+    func indexer(
+        _ database: ShelfDatabase,
+        configure: (inout LibraryIndexer.Options) -> Void = { _ in }
+    ) -> LibraryIndexer {
+        var options = LibraryIndexer.Options()
+        options.userLibraryRoot = userLibrary
+        options.packRoots = []
+        configure(&options)
+        return LibraryIndexer(database: database, options: options, fileExistence: existenceChecker)
+    }
+
     func project(_ name: String) -> URL {
         projectsRoot.appendingPathComponent(name, isDirectory: true)
     }

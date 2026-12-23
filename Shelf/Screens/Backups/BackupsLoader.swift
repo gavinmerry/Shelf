@@ -13,6 +13,10 @@ final class BackupsLoader {
     private(set) var statuses: [Int64: DestinationStatus] = [:]
     private(set) var health = ProjectHealthReport()
     private(set) var snapshots: [SnapshotRecord] = []
+    /// The one global schedule, so each destination card can show the rule that really applies to
+    /// it (DESIGN.md §11, GitHub #18). Starts at the shipped default, which is also what an
+    /// unreadable settings row falls back to.
+    private(set) var schedule = BackupSchedulePolicy.standard
     private(set) var isLoading = false
     private(set) var loadFailure: String?
 
@@ -27,6 +31,7 @@ final class BackupsLoader {
         defer { isLoading = false }
         do {
             destinations = try await database.destinations.destinations()
+            schedule = try await database.settings.backupSchedulePolicy()
             health = try await ProjectHealthReader(database: database).report()
             if let selectedProjectID {
                 snapshots = try await loadSnapshots(database: database, projectID: selectedProjectID)

@@ -18,6 +18,16 @@ struct ArchiveWizardPanel: View {
     @State private var failure: String?
     @State private var isRunning = false
     @State private var destinations: [DestinationRecord] = []
+    @State private var collectReport: ArchiveCollectReport?
+
+    /// What step 1's answer depends on. The options are in here because the check is scoped to the
+    /// sets the archive will contain (GitHub #45): turning on "include Live's auto-backups" can
+    /// take a project from "all good" to five more missing samples, and a check that ran once when
+    /// the panel appeared would still be showing the old answer.
+    private struct CheckKey: Equatable {
+        var projectID: Int64
+        var options: ArchiveCollectOptions
+    }
 
     var body: some View {
         ShelfPanel(candidate.name, subtitle: "Archiving 1 of \(1)") {
@@ -35,7 +45,7 @@ struct ArchiveWizardPanel: View {
             }
             runRow
         }
-        .task(id: candidate.projectID) { await load() }
+        .task(id: CheckKey(projectID: candidate.projectID, options: options)) { await load() }
     }
 
     // MARK: - Steps
@@ -101,9 +111,51 @@ struct ArchiveWizardPanel: View {
                    isOn: $options.includesCoreLibraryAndPackSamples)
             Toggle("Include all set versions", isOn: $options.includesAllSetVersions)
             Toggle("Include Live's auto-backups", isOn: $options.includesLiveBackupFolder)
+            sizeMismatches
         }
         .toggleStyle(.checkbox)
         .shelfFont(.small)
+    }
+
+    /// Collected samples whose bytes are not the size the set recorded (GitHub #43).
+    ///
+    /// Shown only after a run, because that is when collect has something to say, and shown in
+    /// `info` rather than `warning` because it does not block and usually is not a fault: a sample
+    /// re-downloaded from Splice makes a stale `OriginalFileSize` disagree with an archive that is
+    /// entirely correct (principle 7 — quiet by default).
+    @ViewBuilder
+    private var sizeMismatches: some View {
+        if let report = collectReport,
+           let headline = ArchiveText.sizeMismatchHeadline(report.sizeMismatches) {
+            VStack(alignment: .leading, spacing: ShelfMetrics.Spacing.xs) {
+                Text(headline)
+                    .shelfFont(.small)
+                    .foregroundStyle(ShelfColor.info.foreground)
+                Text(ArchiveText.sizeMismatchExplanation)
+                    .shelfFont(.small)
+                    .foregroundStyle(ShelfColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(
+                    report.sizeMismatches.prefix(ArchiveText.sizeMismatchListLimit),
+                    id: \.self
+                ) { mismatch in
+                    Text(ArchiveText.sizeMismatchLine(mismatch))
+                        .shelfFont(.mono(.micro))
+                        .foregroundStyle(ShelfColor.text2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(mismatch.relativePath)
+                }
+                if let overflow = ArchiveText.sizeMismatchOverflow(report.sizeMismatches) {
+                    Text(overflow)
+                        .shelfFont(.mono(.micro))
+                        .foregroundStyle(ShelfColor.muted)
+                }
+            }
+            .padding(.top, ShelfMetrics.Spacing.xs)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(headline). \(ArchiveText.sizeMismatchExplanation)")
+        }
     }
 
     private var zipStep: some View {
@@ -199,6 +251,8 @@ struct ArchiveWizardPanel: View {
     private func load() async {
         failure = nil
         check = nil
+        // The options changed, so last run's report describes a different archive.
+        collectReport = nil
         do {
             destinations = try await model.database.destinations.destinationsForArchives()
             check = try await runner().check(projectID: candidate.projectID)
@@ -223,7 +277,7 @@ struct ArchiveWizardPanel: View {
             let folder = URL(fileURLWithPath: candidate.folderPath, isDirectory: true)
             let name = candidate.name
             let liveVersion = check?.liveVersion
-            _ = try await runner().run(
+            let result = try await runner().run(
                 projectID: candidate.projectID,
                 projectFolder: folder,
                 destinations: destinations,
@@ -247,6 +301,7 @@ struct ArchiveWizardPanel: View {
                 },
                 originalChoice: originalChoice,
                 progress: { step in Task { @MainActor in progress = step } })
+            collectReport = result.collectReport
         } catch {
             failure = String(describing: error)
         }
