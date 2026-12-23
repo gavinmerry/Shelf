@@ -107,6 +107,38 @@ struct BackupRunnerTests {
         #expect(BackupText.summaryMessage(summary).isEmpty == false)
     }
 
+    // MARK: - What the rules panel says about retention (GitHub #25)
+
+    /// The word that matters. Saying "forever" while the policy thins the tail would describe a
+    /// destructive setting as a safe one, which is the wrong way round to get it.
+    @Test("The retention summary names the tail it actually has")
+    func retentionSummaryNamesTheTail() {
+        let keep = SnapshotRetentionPolicy(dailyCount: 30, weeklyCount: 26, tail: .keepEverything)
+        #expect(BackupText.retentionSummary(keep) == "daily 30 · weekly 26 · forever")
+
+        let monthly = SnapshotRetentionPolicy(dailyCount: 30, weeklyCount: 26, tail: .monthly)
+        #expect(BackupText.retentionSummary(monthly) == "daily 30 · weekly 26 · monthly")
+        #expect(
+            BackupText.retentionSummary(monthly).contains("forever") == false,
+            "A thinned tail must never read as kept for ever")
+    }
+
+    @Test("The default policy still reads the way DESIGN.md §3.3 draws it")
+    func theStandardPolicyReadsAsBefore() {
+        #expect(
+            BackupText.retentionSummary(.standard) == "daily 30 · weekly 26 · forever",
+            "The shipped default is unchanged, so the panel should look unchanged")
+    }
+
+    /// The destructive option has to say so where it is chosen, not only in the docs.
+    @Test("Each tail explains itself, and only one of them warns")
+    func eachTailExplainsItself() {
+        #expect(SnapshotRetentionTail.keepEverything.title == "Keep everything older")
+        #expect(SnapshotRetentionTail.monthly.title == "Keep one per month")
+        #expect(SnapshotRetentionTail.monthly.explanation.contains("deletes"))
+        #expect(SnapshotRetentionTail.keepEverything.explanation.contains("deletes") == false)
+    }
+
     // MARK: - Archive… navigates
 
     /// The whole behaviour of the Archive… button: it chooses a project and goes to the wizard.

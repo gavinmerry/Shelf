@@ -19,6 +19,10 @@ struct BackupRulesPanel: View {
     @State private var copiesLibrarySamples = false
     @State private var dailyTime = BackupDailyTime.sevenInTheMorning
     @State private var retention = SnapshotRetentionPolicy.standard
+    /// Mirrors `retention.tail` so the picker has something to bind to. Kept separate rather than
+    /// binding through the policy, because `SnapshotRetentionPolicy` is immutable by design — its
+    /// initialiser is what clamps the counts.
+    @State private var retentionTail = SnapshotRetentionTail.keepEverything
     @State private var hasLoaded = false
 
     var body: some View {
@@ -55,6 +59,34 @@ struct BackupRulesPanel: View {
                     .shelfFont(.mono(.micro))
                     .foregroundStyle(ShelfColor.text2)
             }
+
+            // What happens past the two windows is a choice, not a given (GitHub #25). The picker
+            // is here rather than in Settings because this panel is already where the windows are
+            // described, and a retention rule split across two screens is how they drift apart.
+            Picker("Older than that", selection: $retentionTail) {
+                ForEach(SnapshotRetentionTail.allCases, id: \.self) { tail in
+                    Text(tail.title).tag(tail)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .onChange(of: retentionTail) { _, new in
+                let updated = SnapshotRetentionPolicy(
+                    dailyCount: retention.dailyCount,
+                    weeklyCount: retention.weeklyCount,
+                    tail: new)
+                retention = updated
+                save(BackupSettingsKeys.retention, updated)
+            }
+
+            Text(retentionTail.explanation)
+                .shelfFont(.small)
+                .foregroundStyle(
+                    // The destructive choice says so in the warning colour. Principle 7 keeps red
+                    // for missing samples and plugins, so this is amber: it is a consequence worth
+                    // reading before choosing, not something that has gone wrong.
+                    retentionTail == .monthly ? ShelfColor.warning.foreground : ShelfColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
             Text(BackupText.deduplicationNote)
                 .shelfFont(.small)
                 .foregroundStyle(ShelfColor.muted)
@@ -69,7 +101,11 @@ struct BackupRulesPanel: View {
     }
 
     private var retentionText: String {
-        "daily \(retention.dailyCount) · weekly \(retention.weeklyCount) · forever"
+        BackupText.retentionSummary(
+            SnapshotRetentionPolicy(
+                dailyCount: retention.dailyCount,
+                weeklyCount: retention.weeklyCount,
+                tail: retentionTail))
     }
 
     private func load() async {
@@ -85,6 +121,7 @@ struct BackupRulesPanel: View {
         if let policy = try? await settings.value(for: BackupSettingsKeys.retention) {
             retention = policy
         }
+        retentionTail = retention.tail
     }
 
     /// Writes the key, then tells the screen so the destination cards' schedule line follows.
