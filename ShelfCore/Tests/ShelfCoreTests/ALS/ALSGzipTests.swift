@@ -132,21 +132,36 @@ struct ALSGzipTests {
         for count in [0, 1, maximum - 1, maximum, maximum + 1, maximum * 2, maximum * 2 + 2] {
             let payload = source.prefix(count)
             let container = ALSGzip.compress(Data(payload))
-            let blocks = try #require(Self.storedBlocks(in: container), "size \(count)")
-            #expect(blocks.count == max(1, (count + maximum - 1) / maximum), "size \(count)")
+
+            // The round trip is the assertion that holds at every size, whichever encoding won.
             #expect(try ALSGunzip.decompress(container) == Data(payload), "size \(count)")
+
+            // These bytes are random, so fixed Huffman cannot beat stored on any payload large
+            // enough for the five-byte block header to be worth paying — but on a few bytes the
+            // header dominates and the fixed block is genuinely smaller. Only check the stored
+            // structure where stored is what `compress` actually chose.
+            let isStored = container[10] & 0x06 == 0
+            if isStored {
+                let blocks = try #require(Self.storedBlocks(in: container), "size \(count)")
+                #expect(blocks.count == max(1, (count + maximum - 1) / maximum), "size \(count)")
+            } else {
+                #expect(count < 16, "Random bytes should only beat stored when tiny, not at \(count)")
+            }
         }
     }
 
     @Test("The empty input is still a complete stream")
     func theEmptyInputIsAValidStream() throws {
         let container = ALSGzip.compress(Data())
-        // A DEFLATE stream with no final block is truncated, not empty, so one empty stored block
-        // has to be written: 10 + 5 + 0 + 8.
-        #expect(container.count == 23)
-        #expect(Self.storedBlocks(in: container) == [StoredBlock(isFinal: true, length: 0, nlen: 0xFFFF)])
-        #expect(Self.littleEndian32(container, at: 15) == 0) // CRC-32 of nothing
-        #expect(Self.littleEndian32(container, at: 19) == 0) // ISIZE
+        // A DEFLATE stream with no final block is truncated, not empty, so a final block has to be
+        // written even for nothing. An empty fixed-Huffman block is BFINAL and BTYPE (3 bits) plus
+        // end-of-block (7 bits) — ten bits, so two bytes: 10 + 2 + 8. An empty *stored* block would
+        // take five bytes, so the fixed block wins here and is what `compress` chooses.
+        #expect(container.count == 20)
+        #expect(container[10] & 0x06 == 0x02, "BTYPE should be 01, fixed Huffman")
+        #expect(container[10] & 0x01 == 0x01, "BFINAL should be set on the only block")
+        #expect(Self.littleEndian32(container, at: 12) == 0) // CRC-32 of nothing
+        #expect(Self.littleEndian32(container, at: 16) == 0) // ISIZE
         #expect(try ALSGunzip.decompress(container).isEmpty)
     }
 
