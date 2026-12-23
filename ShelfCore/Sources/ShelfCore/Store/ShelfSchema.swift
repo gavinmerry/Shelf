@@ -29,6 +29,13 @@ public enum ShelfSchema {
     /// though §4.5 diffs both. Without them two of the six "what changed" clauses would go blank
     /// as soon as Live rotated away the `Backup/` file the summary was derived from.
     public static let v4 = "v4-save-log"
+    /// Phase 2: the archive (DESIGN.md §6, §9).
+    ///
+    /// `archive.original_folder_path` exists so an archived project's `project.folder_path` can be
+    /// cleared when the original is moved to the Bin: the scan's upsert conflicts on
+    /// `folder_path`, so leaving a vanished path there would let a new project exported to the
+    /// same place merge into the archived project's row and inherit its notes (GitHub #38).
+    public static let v5 = "v5-archive"
 
     public static func migrator() -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -36,6 +43,7 @@ public enum ShelfSchema {
         registerV2(in: &migrator)
         registerV3(in: &migrator)
         registerV4(in: &migrator)
+        registerV5(in: &migrator)
         return migrator
     }
 
@@ -297,6 +305,41 @@ public enum ShelfSchema {
                 index: "save_log_on_project_id_mtime",
                 on: "save_log",
                 columns: ["project_id", "mtime"])
+        }
+    }
+
+    private static func registerV5(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration(v5) { db in
+            try db.create(table: "archive") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("project_id", .integer).notNull()
+                    .references("project", column: "id", onDelete: .cascade)
+                t.column("zip_name", .text).notNull()
+                t.column("size", .integer).notNull().defaults(to: 0)
+                t.column("sha256", .text).notNull()
+                t.column("created_at", .datetime).notNull()
+                t.column("archive_txt", .text)
+                t.column("live_version", .text)
+                /// Where the project folder was before §6.5 moved it to the Bin. Kept here so
+                /// `project.folder_path` can be cleared without losing where it came from.
+                t.column("original_folder_path", .text)
+            }
+            try db.create(index: "archive_on_project_id", on: "archive", columns: ["project_id"])
+
+            try db.create(table: "archive_copy") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("archive_id", .integer).notNull()
+                    .references("archive", column: "id", onDelete: .cascade)
+                // Destinations are soft-deleted, so this always resolves (DESIGN.md §3.7).
+                t.column("destination_id", .integer).notNull()
+                    .references("destination", column: "id")
+                t.column("path", .text).notNull()
+                /// `pending` · `copying` · `syncing` · `verified` · `failed` (DESIGN.md §6.4).
+                t.column("state", .text).notNull()
+                t.column("verified_at", .datetime)
+                t.column("message", .text)
+                t.uniqueKey(["archive_id", "destination_id"])
+            }
         }
     }
 }

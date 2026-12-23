@@ -1,0 +1,108 @@
+import Foundation
+import ShelfCore
+
+/// Wording and number formatting for Backups & health (DESIGN.md §3.3).
+///
+/// Pure functions over values, so every sentence the screen can show is a test rather than a
+/// drive somebody has to unplug. Numbers come back as their own fragments wherever the view has
+/// to set them monospaced (DESIGN.md §2).
+enum BackupText {
+    // MARK: - Destination cards
+
+    /// `("382 GB", "1 TB")` for the card's meta row.
+    ///
+    /// Nil when the volume did not report capacity. That is not the same as reporting zero, and
+    /// an unknown figure must never be drawn as an empty or a full bar
+    /// (`DestinationProbe.availableCapacityBytes`).
+    static func capacity(usedBytes: Int64?, totalBytes: Int64?) -> (used: String, total: String)? {
+        guard let usedBytes, let totalBytes, totalBytes > 0 else { return nil }
+        return (ShelfFormat.fileSize(usedBytes), ShelfFormat.fileSize(totalBytes))
+    }
+
+    static let capacityUnknown = "Capacity not reported"
+
+    /// The same facts as one sentence, for the bar's `accessibilityValue` (GitHub #3: a meter
+    /// nobody can read back is a meter that is not there).
+    static func capacitySentence(
+        usedBytes: Int64?,
+        totalBytes: Int64?,
+        fractionUsed: Double?
+    ) -> String {
+        guard let pair = capacity(usedBytes: usedBytes, totalBytes: totalBytes) else {
+            return capacityUnknown
+        }
+        guard let fractionUsed else { return "\(pair.used) of \(pair.total) used" }
+        let percent = Int((fractionUsed * 100).rounded())
+        return "\(pair.used) of \(pair.total) used, \(percent)%"
+    }
+
+    static let neverRun = "No backup has run yet"
+
+    /// "Last run today 07:00", or the plain truth when nothing has ever run. Shelf never invents
+    /// a time for a run that did not happen.
+    static func lastRun(_ date: Date?, now: Date = Date()) -> String {
+        guard let date else { return neverRun }
+        return "Last run \(PluginDateText.lastChecked(date, now: now))"
+    }
+
+    /// What the user filed the folder as, and what Shelf will use it for. Both are the user's
+    /// own choices, never something Shelf detected (DESIGN.md principle 6).
+    static func roles(useForBackups: Bool, useForArchives: Bool) -> String {
+        switch (useForBackups, useForArchives) {
+        case (true, true): "Backups and archives"
+        case (true, false): "Backups only"
+        case (false, true): "Archives only"
+        case (false, false): "Not in use"
+        }
+    }
+
+    // MARK: - Snapshots
+
+    /// "Today 07:00", "Yesterday 23:14", "8 Nov 07:00", "14 Oct 2024 07:00" — the timeline's
+    /// ladder. `ProjectDateText.stamp` drops the time once a date is older than yesterday, and a
+    /// snapshot row needs it.
+    static func timelineStamp(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if calendar.isDateInToday(date) { return "Today \(time)" }
+        if calendar.isDateInYesterday(date) { return "Yesterday \(time)" }
+        if calendar.component(.year, from: date) == calendar.component(.year, from: now) {
+            return "\(date.formatted(.dateTime.day().month(.abbreviated))) \(time)"
+        }
+        return "\(date.formatted(.dateTime.day().month(.abbreviated).year())) \(time)"
+    }
+
+    static func files(_ count: Int) -> String {
+        "\(ShelfFormat.count(count)) \(count == 1 ? "file" : "files")"
+    }
+
+    /// "+38 MB new". A run that copied nothing says so: every file was already in the object
+    /// store, which is the point of a de-duplicated snapshot (DESIGN.md §5).
+    static func bytesAdded(_ bytes: Int64) -> String {
+        bytes > 0 ? "+\(ShelfFormat.fileSize(bytes)) new" : "nothing new to copy"
+    }
+
+    /// The amber line under "Snapshots · <project>".
+    ///
+    /// A timestamp comparison and nothing more: Shelf says the set was *saved* after the last
+    /// snapshot, not that its contents differ. Deciding what "changed since backup" means for a
+    /// backup run is the trigger work (GitHub #27), and this must not pre-empt it.
+    static func savedSinceLastSnapshot(lastModified: Date?, lastSnapshot: Date?) -> String? {
+        guard let lastSnapshot else { return nil }
+        guard let lastModified, lastModified > lastSnapshot else { return nil }
+        return "Saved since the last snapshot, on \(timelineStamp(lastModified).lowercasedFirst())"
+    }
+
+    static let restoreFootnote =
+        "Restore always makes a copy next to the original (e.g. \(ShelfGlyph.leftQuote)Night Bus "
+        + "Home (restored 2 Nov)\(ShelfGlyph.rightQuote)), so nothing is overwritten."
+
+    static let deduplicationNote =
+        "Identical files are stored once, so 40 snapshots of a project cost little more than one."
+}
+
+private extension String {
+    func lowercasedFirst() -> String {
+        guard let first else { return self }
+        return first.lowercased() + dropFirst()
+    }
+}

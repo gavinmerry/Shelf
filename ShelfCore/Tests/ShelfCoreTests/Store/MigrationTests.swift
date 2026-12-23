@@ -17,7 +17,7 @@ struct MigrationTests {
                 "library_folder", "project", "tag", "todo", "set_file", "sample_ref",
                 "plugin_use", "installed_plugin", "bounce", "settings",
                 "destination",
-                "project_backup_identity", "snapshot", "file_hash_cache", "save_log",
+                "project_backup_identity", "snapshot", "file_hash_cache", "save_log", "archive", "archive_copy",
             ] {
                 #expect(tables.contains(expected), "missing table \(expected)")
             }
@@ -31,7 +31,7 @@ struct MigrationTests {
             }
             // `destination` moved out of this list in v2, `snapshot` in v3. The rest arrive with
             // the code that uses them, so each stays here until its own migration ships.
-            for later in ["archive", "archive_copy", "soundcloud_upload", "note_pin"] {
+            for later in ["soundcloud_upload", "note_pin"] {
                 #expect(!tables.contains(later))
             }
         }
@@ -128,11 +128,12 @@ struct MigrationTests {
     /// Pins both the names and their order. A shipped migration is never renamed or reordered:
     /// the database identifies what it has applied by these strings.
     @Test func migrationNamesAreStable() {
-        #expect(ShelfSchema.migrationNames == [ShelfSchema.v1, ShelfSchema.v2, ShelfSchema.v3, ShelfSchema.v4])
+        #expect(ShelfSchema.migrationNames == [ShelfSchema.v1, ShelfSchema.v2, ShelfSchema.v3, ShelfSchema.v4, ShelfSchema.v5])
         #expect(ShelfSchema.v1 == "v1-library")
         #expect(ShelfSchema.v2 == "v2-destinations")
         #expect(ShelfSchema.v3 == "v3-snapshots")
         #expect(ShelfSchema.v4 == "v4-save-log")
+        #expect(ShelfSchema.v5 == "v5-archive")
     }
 
     @Test func foreignKeysAreEnabled() async throws {
