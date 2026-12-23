@@ -96,6 +96,12 @@ struct DittoZipArchiverTests {
     }
 
     /// The whole point of §6.4's read-back. A truncated zip must not pass.
+    ///
+    /// Truncated to a small fixed prefix rather than to half, which is not a reliable corruption:
+    /// `--sequesterRsrc` puts a `__MACOSX` section at the end of the archive, and on a machine
+    /// whose files carry more extended attributes that section is large enough that dropping half
+    /// the bytes removes only the sidecar. CI caught exactly that — the half-truncated zip still
+    /// extracted both files and the test passed locally while failing there.
     @Test func aTruncatedZipFailsVerification() throws {
         try withScratch { root in
             let project = try makeProject(in: root)
@@ -104,7 +110,8 @@ struct DittoZipArchiverTests {
             try archiver.makeZip(of: project, at: zipFile)
 
             let whole = try Data(contentsOf: zipFile)
-            try whole.prefix(whole.count / 2).write(to: zipFile)
+            #expect(whole.count > 100, "the fixture zip got smaller than the truncation point")
+            try whole.prefix(100).write(to: zipFile)
 
             let verification = try archiver.verify(zipFile, scratchRoot: root)
             #expect(!verification.isIntact)
