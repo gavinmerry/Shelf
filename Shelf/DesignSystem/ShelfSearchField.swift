@@ -9,6 +9,7 @@ struct ShelfSearchField: View {
     private let label: String
     private let height: CGFloat
     private let onSubmit: (() -> Void)?
+    private let focusRequests: Int
 
     @FocusState private var isFocused: Bool
 
@@ -17,12 +18,17 @@ struct ShelfSearchField: View {
         prompt: String,
         label: String = "Search",
         height: CGFloat = ShelfMetrics.Height.control,
+        /// A counter something outside the field bumps to ask for focus — `/` and Edit ▸ Find
+        /// (GitHub #8). The field keeps its `@FocusState` private; this is the request, not the
+        /// focus itself, so no caller has to own a focus binding it does not otherwise need.
+        focusRequests: Int = 0,
         onSubmit: (() -> Void)? = nil
     ) {
         self._text = text
         self.prompt = prompt
         self.label = label
         self.height = height
+        self.focusRequests = focusRequests
         self.onSubmit = onSubmit
     }
 
@@ -44,6 +50,20 @@ struct ShelfSearchField: View {
             .foregroundStyle(ShelfColor.text)
             .focused($isFocused)
             .onSubmit { onSubmit?() }
+            // Only on a *change*, so the initial 0 does not steal focus at launch — the window
+            // should open on the table, not in the search box.
+            .onChange(of: focusRequests) { _, _ in isFocused = true }
+            // Escape clears, which is what a macOS search field does — and it has to live here
+            // rather than with the window's other single-key bindings (`ShelfKeyboard`). This
+            // field sits in the window **toolbar**, which is not inside the view those are
+            // attached to, so the window never sees the key while the field has focus. Returning
+            // `.ignored` when there is nothing to clear lets Escape carry on to whatever else
+            // wants it, such as closing the project page.
+            .onKeyPress(.escape) {
+                guard !text.isEmpty else { return .ignored }
+                text = ""
+                return .handled
+            }
 
             if !text.isEmpty {
                 Button {

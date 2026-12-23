@@ -27,6 +27,13 @@ final class AppModel {
     var selectedTab: ShelfTab = .library
     var libraryFilter: LibraryFilter = .allProjects
     var searchText: String = ""
+    /// Bumped to ask the toolbar's search field to take focus (`/`, and Edit ▸ Find).
+    ///
+    /// A counter rather than a flag because the request has to fire again when the field already
+    /// has focus but the user pressed the key anyway, and because nothing has to reset it. The
+    /// field owns its own `@FocusState`; this is how something outside the field asks for it
+    /// without the field having to hand its focus binding out (GitHub #8).
+    private(set) var searchFocusRequests = 0
     /// The row highlighted in the library table, which drives the detail panel.
     var selectedProjectID: Int64?
     /// Non-nil while the full project page is showing instead of the library table.
@@ -324,6 +331,15 @@ final class AppModel {
 
     func closeProject() {
         openProjectID = nil
+    }
+
+    /// Asks the toolbar's search field for focus, switching to the Library first: the field is in
+    /// the window toolbar and so is on screen everywhere, but searching while Settings is showing
+    /// would put results behind the pane the user is looking at.
+    func focusSearch() {
+        selectedTab = .library
+        openProjectID = nil
+        searchFocusRequests += 1
     }
 
     /// Hands a project to the Archive screen's queue and goes there (GitHub #48).
