@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 
 import ShelfCore
@@ -24,11 +25,11 @@ struct PendingFixtureTests {
     // MARK: - Where the fixtures would be
 
     static var featureSweepFolder: URL {
-        ALSFixtures.repositoryRoot.appendingPathComponent("fixtures/Feature Sweep")
+        ShelfFixtures.fixturesRoot.appendingPathComponent("Feature Sweep", isDirectory: true)
     }
 
     static var legacyLiveFolder: URL {
-        ALSFixtures.repositoryRoot.appendingPathComponent("fixtures/Legacy Live")
+        ShelfFixtures.fixturesRoot.appendingPathComponent("Legacy Live", isDirectory: true)
     }
 
     /// The `.als` directly inside a fixture folder, whatever it is called — the set's name is the
