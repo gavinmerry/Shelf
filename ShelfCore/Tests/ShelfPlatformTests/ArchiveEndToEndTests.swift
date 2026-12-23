@@ -1,5 +1,6 @@
 import Foundation
 import ShelfCore
+import ShelfTestSupport
 import Testing
 @testable import ShelfPlatform
 
@@ -38,7 +39,7 @@ struct ArchiveEndToEndTests {
         defer { try? fileManager.removeItem(at: root) }
 
         let project = root.appendingPathComponent("Triple Point - UKG Idea 2", isDirectory: true)
-        try fileManager.copyItem(at: PlatformFixture.triplePoint, to: project)
+        try fileManager.copyItem(at: ShelfFixtures.triplePoint, to: project)
 
         let userLibrary = root.appendingPathComponent("User Library", isDirectory: true)
         try writeStandIns(for: project, into: userLibrary)
@@ -194,8 +195,8 @@ struct ArchiveEndToEndTests {
     /// that writes `.als` files at all, so it needs its own proof.
     @Test func afullArchiveRunLeavesTheProjectAndTheSampleLibraryUntouched() throws {
         try withWorld { world in
-            let beforeProject = try PlatformTreeFingerprint.read(world.project)
-            let beforeLibrary = try PlatformTreeFingerprint.read(world.userLibrary)
+            let beforeProject = try TreeFingerprint.read(world.project)
+            let beforeLibrary = try TreeFingerprint.read(world.userLibrary)
 
             let collector = ArchiveCollector(
                 options: ArchiveCollectOptions(),
@@ -209,9 +210,9 @@ struct ArchiveEndToEndTests {
                 of: report.stagingFolder,
                 at: world.root.appendingPathComponent("out.zip"))
 
-            let projectChanges = try PlatformTreeFingerprint.read(world.project)
+            let projectChanges = try TreeFingerprint.read(world.project)
                 .differences(from: beforeProject)
-            let libraryChanges = try PlatformTreeFingerprint.read(world.userLibrary)
+            let libraryChanges = try TreeFingerprint.read(world.userLibrary)
                 .differences(from: beforeLibrary)
 
             #expect(projectChanges.isEmpty, "archive changed the project:\n\(projectChanges.joined(separator: "\n"))")

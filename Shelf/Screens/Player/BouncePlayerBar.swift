@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The player bar at the bottom of the Library screen (DESIGN.md §3.1): play/pause, title and
-/// time, waveform, live L/R meter, and the integrated LUFS, true peak and stereo correlation of
-/// the loaded bounce.
+/// The player bar along the bottom of the window (DESIGN.md §3.1): play/pause, title and time,
+/// waveform, live L/R meter, and the integrated LUFS, true peak and stereo correlation of the
+/// loaded bounce.
 ///
 /// Pure and previewable — it owns no audio. `BouncePlayerBar` below is the wired version.
 struct PlayerBarView: View {
@@ -136,8 +136,9 @@ struct PlayerBarView: View {
     }
 }
 
-/// The player bar wired to the real engine. Drop it in with
-/// `.safeAreaInset(edge: .bottom) { BouncePlayerBar(player: player, store: store) }`.
+/// The player bar wired to the real engine. `RootView` hangs it off the window's content with
+/// `.safeAreaInset(edge: .bottom)`, so one bar serves every screen: playback outlives the screen
+/// it was started from, and the transport has to outlive it too.
 ///
 /// It reads `BouncePlayer` inside its own `body`, so the 30 Hz position updates redraw the bar and
 /// nothing above it.

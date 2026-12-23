@@ -8,9 +8,14 @@ import SwiftUI
 /// read in `ProjectDetailLoader` off the main actor whenever the open project changes.
 struct ProjectScreen: View {
     @Environment(AppModel.self) private var model
+    /// The window's player and analysis cache, the same two the bottom bar uses, so the Bounces
+    /// panel and the bar are always showing the same playback.
+    @Environment(BouncePlayer.self) private var player
+    @Environment(BounceAnalysisStore.self) private var analysisStore
 
     @State private var detail = ProjectDetail()
     @State private var loadFailure: String?
+    @State private var bounceSelection = BounceSelection()
 
     var body: some View {
         Group {
@@ -40,10 +45,13 @@ struct ProjectScreen: View {
                 ProjectStatsGrid(summary: summary, detail: detail)
                 failureBanner
 
-                // The bounces panel — tabs, transport, waveform, note pins and the meter
-                // readouts — is the player work in Shelf/Screens/Player/ and is deliberately
-                // not built here. It belongs at this point in the stack and needs only
-                // `projectID`. The SoundCloud strip below it is Phase 3 and is omitted.
+                // DESIGN.md §3.2 puts the Bounces panel here, under the stats. The SoundCloud
+                // strip and the note pins that sit inside it are Phase 3 and are omitted.
+                BouncePlayerPanel(
+                    items: detail.bounces,
+                    selection: bounceBinding(projectID: projectID),
+                    player: player,
+                    store: analysisStore)
 
                 bottomRow(summary: summary, projectID: projectID)
             }
@@ -52,6 +60,14 @@ struct ProjectScreen: View {
             .frame(maxWidth: .infinity)
         }
         .task(id: projectID) { await load(projectID: projectID) }
+    }
+
+    /// Reads and writes the selection through `BounceSelection`, so opening another project
+    /// starts with nothing selected rather than inheriting the last one's bounce.
+    private func bounceBinding(projectID: Int64) -> Binding<URL?> {
+        Binding(
+            get: { bounceSelection.selection(for: projectID) },
+            set: { bounceSelection.select($0, for: projectID) })
     }
 
     @ViewBuilder

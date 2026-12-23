@@ -23,14 +23,19 @@ struct BounceTabStrip: View {
 }
 
 /// The Bounces panel on the project page (DESIGN.md §3.2): tab strip, 52pt transport, the large
-/// waveform with its time ruler, and the meter panel.
+/// waveform with its time ruler and seek controls, and the meter panel.
 ///
 /// Drop-in: hand it the project's bounces and a shared `BouncePlayer` and `BounceAnalysisStore`.
 /// It starts the background analysis for whichever bounce is selected and loads the player on
-/// first play, so the Library bar and this panel stay in step.
+/// first play, so the window's bar and this panel stay in step.
 ///
-/// A/B comparison with loudness matching, and note pins, are Phase 3 and are not drawn here.
+/// A/B comparison with loudness matching, and note pins, are Phase 3. The trailing end of the
+/// header row and the sixth cell of the meter grid are where they go, so neither is used here.
 struct BouncePlayerPanel: View {
+    /// How far the skip buttons move. Ten seconds is the common step and what #9 asks for; the
+    /// key bindings that will share it are a separate change (#8).
+    static let skipSeconds: TimeInterval = 10
+
     let items: [BouncePanelItem]
     @Binding var selection: URL?
     let player: BouncePlayer
@@ -76,7 +81,11 @@ struct BouncePlayerPanel: View {
                 transportButton
                 waveformColumn
                 BounceMeterPanel(levels: transport.levels, loudness: analysis.analyzed?.loudness)
-                    .frame(width: 300)
+                    // The mockup's meter panel is `flex: 0 1 300px` — 300 at rest, but allowed
+                    // to give space back. Pinned at exactly 300 it never did, so a narrow window
+                    // took it all out of the waveform. 262 is the panel's own floor: two 96pt
+                    // readout columns, the L/R bars and its padding, below which it would clip.
+                    .frame(minWidth: 262, maxWidth: 300)
             }
         }
     }
@@ -109,8 +118,48 @@ struct BouncePlayerPanel: View {
                     onScrub: scrub)
             }
             WaveformRuler(duration: transport.duration)
+            seekControls
         }
-        .frame(maxWidth: .infinity)
+        // A floor so the waveform cannot be squeezed to nothing once the meters stop shrinking.
+        .frame(minWidth: 240, maxWidth: .infinity)
+    }
+
+    /// Under the ruler rather than beside the 52pt button: it keeps the three-column shape the
+    /// mockup draws, and leaves the trailing end of the header free for the Phase 3 A/B column.
+    private var seekControls: some View {
+        HStack(spacing: ShelfMetrics.Spacing.m) {
+            TransportButton(symbol: "backward.end.fill", title: "Jump to start", action: jumpToStart)
+            TransportButton(
+                symbol: "gobackward.10",
+                title: "Back \(Int(Self.skipSeconds)) seconds") { skip(by: -Self.skipSeconds) }
+            TransportButton(
+                symbol: "goforward.10",
+                title: "Forward \(Int(Self.skipSeconds)) seconds") { skip(by: Self.skipSeconds) }
+            TransportButton(symbol: "repeat", title: "Loop", isOn: player.isLooping) {
+                player.isLooping.toggle()
+            }
+            Spacer(minLength: ShelfMetrics.Spacing.l)
+            timeReadout
+        }
+        .disabled(selection == nil)
+    }
+
+    /// `2:14 / 6:12` and `−3:58`. The bar has the elapsed figure but the project page had no
+    /// "where am I" number at all — only the ruler, which does not move.
+    ///
+    /// Both stay separate accessibility elements reading their own numbers: combining them would
+    /// make one stop that says "2:14 / 6:12 −3:58", which is worse spoken than it looks written.
+    private var timeReadout: some View {
+        HStack(spacing: ShelfMetrics.Spacing.m) {
+            Text(transport.elapsedText)
+                .shelfNumeric(.small)
+                .foregroundStyle(ShelfColor.text2)
+            Text(transport.remainingText)
+                .shelfNumeric(.small)
+                .foregroundStyle(ShelfColor.muted)
+                .accessibilityLabel("\(transport.remainingText) left")
+        }
+        .help("Elapsed of total, and the time left")
     }
 
     private var analysingSurface: some View {
@@ -171,6 +220,27 @@ struct BouncePlayerPanel: View {
             player.load(selection, analysis: store.analyzed(selection)?.analysis)
         }
         player.applyScrub(phase, fraction: fraction)
+    }
+
+    private func jumpToStart() {
+        seek(to: 0)
+    }
+
+    private func skip(by delta: TimeInterval) {
+        seek(to: transport.position + delta)
+    }
+
+    /// Moves the playhead inside the selected bounce, loading it first when the engine is on a
+    /// different one — the same thing scrubbing the waveform does, so the two agree.
+    private func seek(to seconds: TimeInterval) {
+        guard let selection else { return }
+        if player.currentBounce != selection {
+            // Nothing of this bounce is loaded, so the playhead is already at its start: only a
+            // move forward has anywhere to go, and that needs the file open to know its length.
+            guard seconds > 0 else { return }
+            player.load(selection, analysis: store.analyzed(selection)?.analysis)
+        }
+        player.seek(to: seconds)
     }
 }
 

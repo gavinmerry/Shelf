@@ -52,38 +52,4 @@ final class PlaybackUITests: ShelfUITestCase {
             app.descendants(matching: .any)["Measuring this bounce"].exists,
             "Still measuring after the waveform appeared")
     }
-
-    /// A second of quiet 44.1 kHz stereo, so the engine has something real to render. Generated
-    /// rather than committed: the fixture deliberately has no bounces, and binary test assets rot.
-    private func writeBounce(named name: String, intoProjectAt project: URL) throws {
-        let sampleRate = 44_100
-        let frames = sampleRate
-        let channels = 2
-        let bitsPerSample = 16
-        let bytesPerFrame = channels * bitsPerSample / 8
-        let dataBytes = frames * bytesPerFrame
-
-        var wav = Data()
-        func append(_ string: String) { wav.append(contentsOf: Array(string.utf8)) }
-        func append32(_ value: Int) { withUnsafeBytes(of: UInt32(value).littleEndian) { wav.append(contentsOf: $0) } }
-        func append16(_ value: Int) { withUnsafeBytes(of: UInt16(value).littleEndian) { wav.append(contentsOf: $0) } }
-
-        append("RIFF"); append32(36 + dataBytes); append("WAVE")
-        append("fmt "); append32(16); append16(1); append16(channels)
-        append32(sampleRate); append32(sampleRate * bytesPerFrame)
-        append16(bytesPerFrame); append16(bitsPerSample)
-        append("data"); append32(dataBytes)
-
-        // A quiet 220 Hz tone: silence can be optimised away, and a loud one is unpleasant if a
-        // developer happens to run this with speakers on.
-        for frame in 0..<frames {
-            let phase = 2 * Double.pi * 220 * Double(frame) / Double(sampleRate)
-            let value = Int16(sin(phase) * 1_200)
-            for _ in 0..<channels {
-                withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
-            }
-        }
-
-        try wav.write(to: project.appendingPathComponent(name))
-    }
 }

@@ -41,26 +41,45 @@ public struct ALSFileRefValue: Sendable, Equatable {
 
 /// One sample `FileRef` in the document, identified by its position in `ALSDocument.sampleRefs`.
 ///
-/// A field is `nil` when the element is absent, or present without a `Value` attribute — Live
+/// A field is `nil` when the element is absent, or present without a `Value` attribute — Live 12
 /// writes neither, but an edit aimed at a field that is not there must fail loudly rather than
 /// invent an element, so the splicer refuses it.
+///
+/// `valuelessFields` tells those two cases apart. A `RelativePath` element carrying nested
+/// `PathElement` children instead of a `Value` attribute is the **legacy form Live 10/11 wrote**
+/// (`docs/als-format-findings.md`), and it is worth distinguishing because the two want different
+/// words: an absent element is a set Shelf does not understand, while the nested form is simply an
+/// older set, for which DESIGN.md §6.2's "I'll do Collect All and Save in Live" is the right
+/// fallback (GitHub #41).
 public struct ALSFileRefSite: Sendable, Equatable {
     /// Position in `ALSDocument.sampleRefs`: document order, before de-duplication.
     public var index: Int
     public var relativePathType: ALSFileRefValue?
     public var relativePath: ALSFileRefValue?
     public var path: ALSFileRefValue?
+    /// Fields whose element is present but carries no `Value` attribute.
+    public var valuelessFields: Set<ALSFileRefField>
 
     public init(
         index: Int,
         relativePathType: ALSFileRefValue? = nil,
         relativePath: ALSFileRefValue? = nil,
-        path: ALSFileRefValue? = nil
+        path: ALSFileRefValue? = nil,
+        valuelessFields: Set<ALSFileRefField> = []
     ) {
         self.index = index
         self.relativePathType = relativePathType
         self.relativePath = relativePath
         self.path = path
+        self.valuelessFields = valuelessFields
+    }
+
+    /// True when this reference uses the nested `PathElement` form rather than a flat attribute.
+    ///
+    /// Only `RelativePath` and `Path` ever took the nested form; a `RelativePathType` without a
+    /// value is something else entirely and should not be excused as "an older Live".
+    public var usesLegacyNestedPath: Bool {
+        valuelessFields.contains(.relativePath) || valuelessFields.contains(.path)
     }
 
     public subscript(field: ALSFileRefField) -> ALSFileRefValue? {
@@ -92,6 +111,12 @@ public struct ALSFileRefMap: Sendable, Equatable {
     public init(sites: [ALSFileRefSite], nonSampleFileRefCount: Int) {
         self.sites = sites
         self.nonSampleFileRefCount = nonSampleFileRefCount
+    }
+
+    /// Indices of the references written in Live 10/11's nested `PathElement` form, which the
+    /// splicer cannot rewrite (GitHub #41). Empty for every set Live 12 writes.
+    public var legacyNestedPathSiteIndices: [Int] {
+        sites.filter(\.usesLegacyNestedPath).map(\.index)
     }
 }
 
@@ -181,14 +206,21 @@ public enum ALSFileRefLocator {
                         openSite = nil
                     }
                 } else if let fileRefDepth, let openSite, depth == fileRefDepth + 1,
-                          let field = ALSFileRefField(elementName: name),
-                          let attribute = scanner.attribute(named: Self.valueAttribute, in: attributes) {
-                    // Last one wins if a field is somehow written twice, which is what ALSParser
-                    // does with the same input.
-                    sites[openSite][field] = ALSFileRefValue(
-                        range: attribute.valueRange,
-                        quote: attribute.quote,
-                        value: try scanner.decodedValue(of: attribute))
+                          let field = ALSFileRefField(elementName: name) {
+                    if let attribute = scanner.attribute(named: Self.valueAttribute, in: attributes) {
+                        // Last one wins if a field is somehow written twice, which is what
+                        // ALSParser does with the same input.
+                        sites[openSite][field] = ALSFileRefValue(
+                            range: attribute.valueRange,
+                            quote: attribute.quote,
+                            value: try scanner.decodedValue(of: attribute))
+                    } else {
+                        // The element is here but carries no value, so there is no range to splice.
+                        // Recorded rather than ignored: it is how the Live 10/11 nested
+                        // `PathElement` form is told apart from a field that is simply absent
+                        // (GitHub #41), and the two deserve different explanations.
+                        sites[openSite].valuelessFields.insert(field)
+                    }
                 }
 
                 if !isSelfClosing { stack.append(name) }

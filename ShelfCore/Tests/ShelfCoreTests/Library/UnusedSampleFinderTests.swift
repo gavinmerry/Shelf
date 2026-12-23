@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
@@ -14,17 +15,17 @@ private struct StubSampleReferences: SetSampleReferenceProviding {
 struct UnusedSampleFinderTests {
     @Test func findsTheFixturesStemSeparatedVocal() throws {
         let unused = try UnusedSampleFinder.unusedFiles(
-            inProjectFolder: LibraryFixtures.triplePoint,
-            referencedSamples: LibraryFixtures.referencedCropSampleURLs
+            inProjectFolder: ShelfFixtures.triplePoint,
+            referencedSamples: ShelfFixtures.referencedCropSampleURLs
         )
 
-        #expect(unused.map(\.url.lastPathComponent) == [LibraryFixtures.unusedStemSampleName])
+        #expect(unused.map(\.url.lastPathComponent) == [ShelfFixtures.unusedStemSampleName])
         #expect((unused.first?.size ?? 0) > 0)
     }
 
     @Test func neverReportsLivesAnalysisFiles() throws {
         let unused = try UnusedSampleFinder.unusedFiles(
-            inProjectFolder: LibraryFixtures.triplePoint,
+            inProjectFolder: ShelfFixtures.triplePoint,
             referencedSamples: []
         )
 
@@ -34,21 +35,21 @@ struct UnusedSampleFinderTests {
     }
 
     @Test func pullsReferencesFromAProjectsSets() throws {
-        let project = try #require(try ProjectScanner().scan(roots: [LibraryFixtures.fixturesRoot]).first)
+        let project = try #require(try ProjectScanner().scan(roots: [ShelfFixtures.fixturesRoot]).first)
         let provider = StubSampleReferences(
-            urlsBySetName: ["Triple Point - UKG Idea 2": LibraryFixtures.referencedCropSampleURLs]
+            urlsBySetName: ["Triple Point - UKG Idea 2": ShelfFixtures.referencedCropSampleURLs]
         )
 
         let unused = try UnusedSampleFinder.unusedFiles(in: project, using: provider)
-        #expect(unused.map(\.url.lastPathComponent) == [LibraryFixtures.unusedStemSampleName])
+        #expect(unused.map(\.url.lastPathComponent) == [ShelfFixtures.unusedStemSampleName])
     }
 
     @Test func backupsAreOnlyConsultedWhenAskedFor() throws {
-        let project = try #require(try ProjectScanner().scan(roots: [LibraryFixtures.fixturesRoot]).first)
-        let stem = LibraryFixtures.triplePoint
-            .appendingPathComponent("Samples/Processed/Stems/\(LibraryFixtures.unusedStemSampleName)")
+        let project = try #require(try ProjectScanner().scan(roots: [ShelfFixtures.fixturesRoot]).first)
+        let stem = ShelfFixtures.triplePoint
+            .appendingPathComponent("Samples/Processed/Stems/\(ShelfFixtures.unusedStemSampleName)")
         let provider = StubSampleReferences(urlsBySetName: [
-            "Triple Point - UKG Idea 2": LibraryFixtures.referencedCropSampleURLs,
+            "Triple Point - UKG Idea 2": ShelfFixtures.referencedCropSampleURLs,
             "post_ben_ufo [2026-10-26 210033]": [stem],
         ])
 
@@ -61,7 +62,7 @@ struct UnusedSampleFinderTests {
     }
 
     @Test func ignoresFilesOutsideSamples() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             let project = try temp.makeDirectory("Project")
             try temp.makeFile("Project/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Project/mix.wav")
@@ -79,7 +80,7 @@ struct UnusedSampleFinderTests {
     }
 
     @Test func matchesReferencesThatCameThroughASymlinkedRoot() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             let project = try temp.makeDirectory("Project")
             try temp.makeFile("Project/Samples/Imported/used.wav")
             try temp.makeFile("Project/Project.als")
@@ -97,7 +98,7 @@ struct UnusedSampleFinderTests {
     }
 
     @Test func returnsNothingWhenThereIsNoSamplesFolder() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             let project = try temp.makeDirectory("Project")
             try temp.makeFile("Project/Project.als")
             #expect(try UnusedSampleFinder.unusedFiles(
