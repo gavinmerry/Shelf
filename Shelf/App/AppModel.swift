@@ -76,6 +76,8 @@ final class AppModel {
     private var sweepTask: Task<Void, Never>?
     private var pendingProjectRefreshes: Set<String> = []
     private var pluginNamesByProject: [Int64: [String]] = [:]
+    /// The last queued write per project, so the next one can wait for it (GitHub #63).
+    private var writeQueues: [Int64: Task<Void, Never>] = [:]
     private var hasStarted = false
 
     /// A backstop for whatever FSEvents misses — a network volume, a dropped event. Minutes,
@@ -658,6 +660,42 @@ final class AppModel {
             summary.tags.removeAll { $0 == tag }
         }
         tags = (try? await database.userData.allTags()) ?? tags
+    }
+
+    /// Runs `operation` after everything already queued for this project, in the order the calls
+    /// arrived (GitHub #63).
+    ///
+    /// **Synchronous on purpose.** The views used to wrap each change in its own detached `Task`,
+    /// which meant two quick changes raced: click the fourth star then the fifth and the database
+    /// could keep **4**, because nothing ordered the two writes. Chaining inside the write itself
+    /// would not have fixed that — a detached task can start in either order, so by the time the
+    /// write ran the order was already lost. The order has to be captured where the user acted,
+    /// which is here, synchronously on the main actor, before any suspension.
+    ///
+    /// A rating is one of the few things a rescan cannot rebuild (DESIGN.md §3.2), so losing one
+    /// to a race is losing user data — and silently, because the UI shows the value it last drew.
+    ///
+    /// Not collapsed to "last value wins": that would suit a rating but not a tag, where add and
+    /// remove are distinct operations rather than overwrites of one field.
+    func enqueueWrite(projectID: Int64, _ operation: @escaping @MainActor () async -> Void) {
+        let previous = writeQueues[projectID]
+        let task = Task { @MainActor in
+            await previous?.value
+            await operation()
+        }
+        writeQueues[projectID] = task
+        // Drop the chain once it drains, so a long-lived library does not accumulate one finished
+        // task per project touched.
+        Task { @MainActor [weak self] in
+            await task.value
+            guard let self, writeQueues[projectID] == task else { return }
+            writeQueues[projectID] = nil
+        }
+    }
+
+    /// Waits for every queued write to land. For tests, and for quit.
+    func drainPendingWrites() async {
+        for task in writeQueues.values { await task.value }
     }
 
     private func mutate(

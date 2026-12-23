@@ -56,7 +56,9 @@ struct ProjectHeaderView: View {
             StarRating(rating: Binding(
                 get: { summary.project.rating ?? 0 },
                 set: { value in
-                    Task { await model.setRating(value == 0 ? nil : value, projectID: projectID) }
+                    model.enqueueWrite(projectID: projectID) {
+                        await model.setRating(value == 0 ? nil : value, projectID: projectID)
+                    }
                 }))
             tagStrip
             Spacer(minLength: 0)
@@ -67,7 +69,7 @@ struct ProjectHeaderView: View {
         Menu {
             ForEach(ProjectStatus.allCases, id: \.self) { option in
                 Button(option.displayName) {
-                    Task { await model.setStatus(option, projectID: projectID) }
+                    model.enqueueWrite(projectID: projectID) { await model.setStatus(option, projectID: projectID) }
                 }
             }
         } label: {
@@ -83,7 +85,7 @@ struct ProjectHeaderView: View {
     private var tagStrip: some View {
         ForEach(summary.tags, id: \.self) { tag in
             TagChip(tag, onRemove: {
-                Task { await model.removeTag(tag, projectID: projectID) }
+                model.enqueueWrite(projectID: projectID) { await model.removeTag(tag, projectID: projectID) }
             })
         }
         if isAddingTag {
@@ -100,7 +102,7 @@ struct ProjectHeaderView: View {
         let value = newTag
         newTag = ""
         isAddingTag = false
-        Task { await model.addTag(value, projectID: projectID) }
+        model.enqueueWrite(projectID: projectID) { await model.addTag(value, projectID: projectID) }
     }
 
     // MARK: - Title and actions
