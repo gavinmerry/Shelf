@@ -66,16 +66,34 @@ final class NavigationUITests: ShelfUITestCase {
             "The archived list should say it is empty rather than showing nothing at all")
     }
 
-    func testTheToolbarBackUpButtonIsPresentButSwitchedOff() throws {
+    /// With no library there is nothing to copy, so the button is off for a reason that is about
+    /// the library rather than about Phase 2 not existing yet (#48).
+    func testTheToolbarBackUpButtonIsOffWithAnEmptyLibrary() throws {
         waitForLaunch()
         try skipIfWindowTooNarrowForTheFullLayout()
 
         let backUp = app.buttons["Back up"]
-        XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should still show Back up")
-        XCTAssertFalse(backUp.isEnabled, "Back up stays disabled until the toolbar is wired to the snapshot engine (#48)")
+        XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should show Back up")
+        XCTAssertFalse(
+            backUp.isEnabled,
+            "With no projects indexed there is nothing to back up")
     }
 
-    func testTheProjectPageBackUpAndArchiveButtonsArePresentButSwitchedOff() throws {
+    /// The assertion that replaced "stays disabled until Phase 2": once a project is indexed the
+    /// button is live. It is not pressed here — that would write to a destination — only proven
+    /// to be wired.
+    func testTheToolbarBackUpButtonIsLiveOnceThereIsAProject() throws {
+        try launchWithLibrary(projectNames: ["Night Bus Home"])
+        try skipIfWindowTooNarrowForTheFullLayout()
+
+        let backUp = app.buttons["Back up"]
+        XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should show Back up")
+        waitUntil("Back up should be enabled once a project is indexed", timeout: 30) {
+            backUp.isEnabled
+        }
+    }
+
+    func testTheProjectPageBackUpAndArchiveButtonsAreWired() throws {
         let project = "Night Bus Home"
         try launchWithLibrary(projectNames: [project])
         try skipIfWindowTooNarrowForTheFullLayout()
@@ -87,11 +105,34 @@ final class NavigationUITests: ShelfUITestCase {
         let archive = app.buttons["Archive\(ellipsis)"]
         XCTAssertTrue(backUpNow.waitForExistence(timeout: 15), "The project page should show Back up now")
         XCTAssertTrue(archive.exists, "The project page should show Archive…")
-        XCTAssertFalse(backUpNow.isEnabled, "Back up now stays disabled until the project page is wired to the engine (#48)")
-        XCTAssertFalse(archive.isEnabled, "Archive… stays disabled until the project page hands off to the Archive screen (#48)")
+        // Both live now (#48). Back up now is not pressed: it would write to a destination.
+        XCTAssertTrue(backUpNow.isEnabled, "Back up now should be wired to the snapshot engine")
+        XCTAssertTrue(archive.isEnabled, "Archive… should hand off to the Archive screen")
         XCTAssertTrue(
             app.buttons["Show in Finder"].isEnabled,
-            "The actions that do work should still be live, so disabled means disabled")
+            "The actions that always worked should still be live")
+    }
+
+    /// Archive… navigates rather than archiving, so this one *is* safe to press: nothing is
+    /// rewritten until the wizard's own confirmation.
+    func testArchiveHandsTheProjectToTheArchiveScreen() throws {
+        let project = "Night Bus Home"
+        try launchWithLibrary(projectNames: [project])
+        try skipIfWindowTooNarrowForTheFullLayout()
+        selectRow(project)
+        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        detailPanel.buttons["Open project page \(ShelfGlyph.arrowRight)"].click()
+
+        let archive = app.buttons["Archive\(ellipsis)"]
+        XCTAssertTrue(archive.waitForExistence(timeout: 15))
+        archive.click()
+
+        XCTAssertTrue(
+            app.staticTexts["Ready to archive"].waitForExistence(timeout: 15),
+            "Archive… should show the Archive screen")
+        XCTAssertTrue(
+            app.buttons["Archive"].isSelected,
+            "The Archive tab should be the selected one")
     }
 
     private var ellipsis: String { "\u{2026}" }

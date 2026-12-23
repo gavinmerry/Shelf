@@ -265,4 +265,177 @@ struct SnapshotRetentionTests {
             SnapshotRetentionPolicy.self, from: try JSONEncoder().encode(SnapshotRetentionPolicy.standard))
         #expect(roundTripped == .standard)
     }
+
+    // MARK: - The configurable tail (GitHub #25)
+
+    /// Six months of weekly snapshots, with both readings of "then keep forever" asked of the same
+    /// timeline. The daily and weekly windows are deliberately narrow so almost everything falls
+    /// into the tail, which is the part under test.
+    private func tailTimeline() -> [(String, String)] {
+        [
+            ("jun-07", "2026-06-07 10:00"),
+            ("jun-21", "2026-06-21 10:00"),
+            ("jul-05", "2026-07-05 10:00"),
+            ("jul-26", "2026-07-26 10:00"),
+            ("aug-09", "2026-08-09 10:00"),
+            ("sep-13", "2026-09-13 10:00"),
+            ("dec-23", "2026-12-23 10:00"),
+        ]
+    }
+
+    /// The default, and what already shipped: the tail is never touched.
+    @Test func keepEverythingLeavesTheTailAlone() throws {
+        let plan = SnapshotRetention.plan(
+            for: try candidates(tailTimeline(), in: utc),
+            policy: SnapshotRetentionPolicy(dailyCount: 1, weeklyCount: 1, tail: .keepEverything),
+            now: try instant("2026-12-23 18:00", in: utc),
+            timeZone: utc)
+
+        #expect(plan.dropped.isEmpty, "Nothing older than the windows may be dropped")
+        #expect(plan.kept.count == 7)
+    }
+
+    /// The same timeline under monthly thinning: June had two snapshots and July had two, so one
+    /// of each goes; the months with a single snapshot are untouched.
+    @Test func monthlyThinsTheTailToOnePerCalendarMonth() throws {
+        let plan = SnapshotRetention.plan(
+            for: try candidates(tailTimeline(), in: utc),
+            policy: SnapshotRetentionPolicy(dailyCount: 1, weeklyCount: 1, tail: .monthly),
+            now: try instant("2026-12-23 18:00", in: utc),
+            timeZone: utc)
+        let why = reasons(plan)
+
+        // Newest of its month survives; the earlier one in the same month does not.
+        #expect(why["jun-21"] == .newestOfItsMonth)
+        #expect(why["jun-07"] == .supersededLaterThatMonth)
+        #expect(why["jul-26"] == .newestOfItsMonth)
+        #expect(why["jul-05"] == .supersededLaterThatMonth)
+        #expect(why["aug-09"] == .newestOfItsMonth)
+        #expect(why["sep-13"] == .newestOfItsMonth)
+        #expect(plan.droppedIDs.sorted() == ["jul-05", "jun-07"])
+    }
+
+    /// The guarantee that has to survive every policy: the snapshot a panicking user reaches for
+    /// first is never the one deleted.
+    @Test func monthlyStillNeverDropsTheNewest() throws {
+        let plan = SnapshotRetention.plan(
+            for: try candidates([
+                ("older", "2026-12-23 09:00"),
+                ("newest", "2026-12-23 19:00"),
+            ], in: utc),
+            policy: SnapshotRetentionPolicy(dailyCount: 0, weeklyCount: 0, tail: .monthly),
+            now: try instant("2026-12-23 23:00", in: utc),
+            timeZone: utc)
+        let why = reasons(plan)
+
+        #expect(why["newest"] == .newest)
+        #expect(plan.droppedIDs == ["older"], "Same month, so the older one is thinned")
+    }
+
+    /// A month boundary is a month boundary, not thirty days: 31 January and 1 February are
+    /// different buckets even though they are a day apart.
+    @Test func adjacentDaysInDifferentMonthsAreDifferentBuckets() throws {
+        let plan = SnapshotRetention.plan(
+            for: try candidates([
+                ("jan-31", "2026-01-31 10:00"),
+                ("feb-01", "2026-02-01 10:00"),
+                ("now", "2026-12-23 10:00"),
+            ], in: utc),
+            policy: SnapshotRetentionPolicy(dailyCount: 1, weeklyCount: 1, tail: .monthly),
+            now: try instant("2026-12-23 18:00", in: utc),
+            timeZone: utc)
+
+        #expect(plan.dropped.isEmpty, "Three snapshots in three distinct months")
+    }
+
+    /// February is 28 days and the day-stepping trick used for weeks would get this wrong, which
+    /// is why the month boundary goes through `dateComponents`.
+    @Test func aShortMonthIsStillOneBucket() throws {
+        let plan = SnapshotRetention.plan(
+            for: try candidates([
+                ("feb-01", "2026-02-01 10:00"),
+                ("feb-28", "2026-02-28 10:00"),
+                ("now", "2026-12-23 10:00"),
+            ], in: utc),
+            policy: SnapshotRetentionPolicy(dailyCount: 1, weeklyCount: 1, tail: .monthly),
+            now: try instant("2026-12-23 18:00", in: utc),
+            timeZone: utc)
+        let why = reasons(plan)
+
+        #expect(why["feb-28"] == .newestOfItsMonth)
+        #expect(why["feb-01"] == .supersededLaterThatMonth)
+    }
+
+    /// The same injected-zone rule the days and weeks follow: where a month begins must not depend
+    /// on the Mac that happens to be running the prune.
+    @Test func theInjectedTimeZoneDecidesWhereAMonthBegins() throws {
+        let plus13 = try #require(TimeZone(secondsFromGMT: 13 * 3600))
+        // 23:30 on 31 July in UTC is already 12:30 on 1 August at +13.
+        let entries = [("late-july", "2026-07-31 23:30"), ("mid-august", "2026-08-15 10:00")]
+
+        let inUTC = SnapshotRetention.plan(
+            for: try candidates(entries, in: utc),
+            policy: SnapshotRetentionPolicy(dailyCount: 1, weeklyCount: 1, tail: .monthly),
+            now: try instant("2026-12-23 18:00", in: utc),
+            timeZone: utc)
+        #expect(inUTC.dropped.isEmpty, "July and August are separate months in UTC")
+
+        let shifted = SnapshotRetention.plan(
+            for: try candidates(entries, in: utc),
+            policy: SnapshotRetentionPolicy(dailyCount: 1, weeklyCount: 1, tail: .monthly),
+            now: try instant("2026-12-23 18:00", in: utc),
+            timeZone: plus13)
+        #expect(
+            shifted.droppedIDs == ["late-july"],
+            "At +13 that snapshot lands in August, so August has two and is thinned")
+    }
+
+    /// Monthly thinning must never reach into the daily or weekly windows — those have their own
+    /// rules and the tail begins where they end.
+    @Test func monthlyDoesNotDisturbTheWindowsInFront() throws {
+        let plan = SnapshotRetention.plan(
+            for: try candidates([
+                ("today-early", "2026-12-23 08:00"),
+                ("today-late", "2026-12-23 20:00"),
+                ("last-week", "2026-12-15 10:00"),
+                ("long-ago-a", "2026-03-02 10:00"),
+                ("long-ago-b", "2026-03-20 10:00"),
+            ], in: utc),
+            policy: SnapshotRetentionPolicy(dailyCount: 30, weeklyCount: 26, tail: .monthly),
+            now: try instant("2026-12-23 22:00", in: utc),
+            timeZone: utc)
+        let why = reasons(plan)
+
+        // Both of today's are inside the daily window, which collapses them by day as before.
+        #expect(why["today-late"] == .newest)
+        #expect(why["today-early"] == .supersededLaterThatDay)
+        #expect(why["last-week"] == .newestOfItsDay)
+        // Only the pair out in the tail is thinned by month.
+        #expect(why["long-ago-b"] == .newestOfItsMonth)
+        #expect(why["long-ago-a"] == .supersededLaterThatMonth)
+    }
+
+    /// The safety property behind the default. A blob from a build that did not know about the
+    /// tail, or one naming a mode this build does not recognise, must not start deleting history.
+    @Test func anUnknownOrAbsentTailNeverMeansMonthly() throws {
+        let decoder = JSONDecoder()
+
+        let old = try decoder.decode(
+            SnapshotRetentionPolicy.self, from: Data(#"{"daily":30,"weekly":26}"#.utf8))
+        #expect(old.tail == .keepEverything, "A blob with no tail keeps everything")
+
+        let unknown = try decoder.decode(
+            SnapshotRetentionPolicy.self,
+            from: Data(#"{"daily":30,"weekly":26,"tail":"quarterly"}"#.utf8))
+        #expect(unknown.tail == .keepEverything, "An unrecognised mode must not delete")
+
+        #expect(SnapshotRetentionPolicy.standard.tail == .keepEverything)
+        #expect(SnapshotRetentionPolicy(dailyCount: 1, weeklyCount: 1).tail == .keepEverything)
+    }
+
+    @Test func aTailChoiceRoundTripsThroughSettings() throws {
+        let policy = SnapshotRetentionPolicy(dailyCount: 7, weeklyCount: 4, tail: .monthly)
+        let data = try JSONEncoder().encode(policy)
+        #expect(try JSONDecoder().decode(SnapshotRetentionPolicy.self, from: data) == policy)
+    }
 }

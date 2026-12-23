@@ -52,7 +52,9 @@ struct NotePinList: View {
 
     var body: some View {
         if pins.isEmpty {
-            Text("Click the waveform to leave a note at that moment.")
+            // Names both ways in, because a plain waveform click scrubs — saying "click the
+            // waveform" would promise something that does not happen (DESIGN.md §7).
+            Text("Add note leaves one at the playhead, or option-click the waveform for any moment.")
                 .shelfFont(.small)
                 .foregroundStyle(ShelfColor.muted)
         } else {

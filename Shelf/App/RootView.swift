@@ -12,6 +12,9 @@ struct RootView: View {
     /// One player for the whole window, so playback survives moving between screens.
     @State private var player = BouncePlayer()
     @State private var analysisStore = BounceAnalysisStore()
+    /// One backup runner for the whole window, for the same reason: a run started from the
+    /// project page must not be abandoned by navigating away from it.
+    @State private var backups = BackupRunner()
 
     var body: some View {
         @Bindable var model = model
@@ -30,9 +33,12 @@ struct RootView: View {
                     .padding(ShelfMetrics.Padding.screen)
             }
 
+            backupBanner
+
             content
                 .environment(player)
                 .environment(analysisStore)
+                .environment(backups)
                 // Lets the player read an analysis the indexer already stored, instead of
                 // measuring the file again every time play is pressed.
                 .task { analysisStore.connect(to: StoredBounceAnalysisLoader(store: model.database.library)) }
@@ -50,7 +56,44 @@ struct RootView: View {
         .background(ShelfColor.background)
         .toolbar { toolbar }
         .task { await model.start() }
+        // The runner needs the model's database, which `@State` cannot reach at init.
+        .task { backups.configure(database: model.database) }
         .animation(.default, value: model.scan.isRunning)
+    }
+
+    /// What a run is doing, and what it did. Sits with the other window-wide banners rather than
+    /// in a screen: a run started from the project page keeps reporting after navigating away.
+    @ViewBuilder
+    private var backupBanner: some View {
+        if backups.isRunning {
+            ShelfBanner(
+                .info,
+                title: backups.statusText ?? "Backing up\(ShelfGlyph.ellipsis)",
+                message: "Shelf is copying to every destination set to take backups. Your projects are only read.") {
+                    Button("Stop") { backups.cancel() }
+                        .buttonStyle(.shelf(.secondary, height: ShelfMetrics.Height.tinyButton))
+                }
+                .padding(ShelfMetrics.Padding.screen)
+        } else if let failure = backups.startFailure {
+            ShelfBanner(.warning, title: "Nothing was backed up", message: failure) {
+                Button("Backups & health") { model.show(.backupsAndHealth) }
+                    .buttonStyle(.shelf(.secondary, height: ShelfMetrics.Height.tinyButton))
+                Button("Dismiss") { backups.dismissSummary() }
+                    .buttonStyle(.shelf(.secondary, height: ShelfMetrics.Height.tinyButton))
+            }
+            .padding(ShelfMetrics.Padding.screen)
+        } else if let summary = backups.lastSummary {
+            ShelfBanner(
+                // Quiet when it worked (principle 7): only missing samples and missing plugins
+                // get to be loud, and a backup that did what it was asked is not news.
+                summary.isClean ? .info : .danger,
+                title: BackupText.summaryTitle(summary),
+                message: BackupText.summaryMessage(summary)) {
+                    Button("Dismiss") { backups.dismissSummary() }
+                        .buttonStyle(.shelf(.secondary, height: ShelfMetrics.Height.tinyButton))
+                }
+                .padding(ShelfMetrics.Padding.screen)
+        }
     }
 
     @ViewBuilder
@@ -108,13 +151,15 @@ struct RootView: View {
             IndexingFailuresButton()
             ScanToolbarStatus()
             Button {
-                model.show(.backupsAndHealth)
+                backups.backUpEveryProject()
             } label: {
                 Label("Back up", systemImage: "externaldrive.badge.timemachine")
             }
             .buttonStyle(.shelf(.primary))
-            .disabled(true)
-            .help("Backing up changed projects arrives in Phase 2")
+            .disabled(backups.isRunning || !backups.isReady || model.projects.isEmpty)
+            .help(model.projects.isEmpty
+                ? "There are no projects to back up yet"
+                : "Copy every project to each destination set to take backups")
         }
     }
 }

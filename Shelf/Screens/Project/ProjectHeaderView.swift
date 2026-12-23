@@ -8,6 +8,8 @@ import SwiftUI
 /// rescan can recreate.
 struct ProjectHeaderView: View {
     @Environment(AppModel.self) private var model
+    /// The window's backup runner, so **Back up now** disables itself while one is already going.
+    @Environment(BackupRunner.self) private var backups
 
     let summary: LibraryStore.ProjectSummary
 
@@ -169,15 +171,25 @@ struct ProjectHeaderView: View {
             }
             .buttonStyle(.shelfActionSecondary)
 
-            Button("Back up now") {}
-                .buttonStyle(.shelfActionSecondary)
-                .disabled(true)
-                .help("Backing up arrives in Phase 2. Shelf only reads your projects today.")
+            Button("Back up now") {
+                backups.backUp(
+                    projectFolder: URL(fileURLWithPath: summary.project.folderPath),
+                    displayName: summary.project.displayName)
+            }
+            .buttonStyle(.shelfActionSecondary)
+            .disabled(backups.isRunning || summary.project.archived)
+            .help(summary.project.archived
+                ? "An archived project's folder may have been moved to the Bin, so there is nothing to back up."
+                : "Copy this project to every destination set to take backups")
 
-            Button("Archive\(ShelfGlyph.ellipsis)") {}
-                .buttonStyle(.shelfActionSecondary)
-                .disabled(true)
-                .help("Archiving arrives in Phase 2. No set has been rewritten or moved.")
+            Button("Archive\(ShelfGlyph.ellipsis)") {
+                if let id = summary.project.id { model.archiveProject(id: id) }
+            }
+            .buttonStyle(.shelfActionSecondary)
+            .disabled(summary.project.id == nil)
+            // Says what the button does, because it does not archive: the wizard is where the
+            // options and the confirmation live (DESIGN.md §6).
+            .help("Show this project in the Archive wizard")
         }
         .fixedSize()
     }
