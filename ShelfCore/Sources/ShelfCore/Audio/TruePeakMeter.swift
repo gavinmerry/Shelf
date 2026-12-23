@@ -29,20 +29,29 @@ struct TruePeakMeter {
          0.0332031250000, -0.0196533203125, 0.0109863281250, 0.0017089843750],
     ]
 
+    /// The same taps, flattened, so one phase is a contiguous run a kernel can be handed directly.
+    static let flatPhases: [Double] = phases.flatMap { $0 }
+
     private let channelCount: Int
     private let maxChunk: Int
     private var history: [Double]
     private var work: [Double]
+    /// One phase's filtered output. Reused across the four phases: the peak is the largest
+    /// magnitude over all of them, and max does not care in what order it sees them.
+    private var filtered: [Double]
+    private let kernels: any AudioKernels
     private(set) var peak: Double = 0
 
-    init(channelCount: Int, maxChunkFrames: Int) {
+    init(channelCount: Int, maxChunkFrames: Int, kernels: any AudioKernels = ScalarAudioKernels()) {
         self.channelCount = channelCount
         self.maxChunk = maxChunkFrames
+        self.kernels = kernels
         self.history = [Double](repeating: 0, count: channelCount * Self.historyLength)
-        self.work = [Double](
-            repeating: 0,
-            count: Self.historyLength + max(maxChunkFrames, Self.historyLength)
-        )
+        // `flush` runs `historyLength` samples through even when a chunk is shorter than that, so
+        // both buffers are sized for whichever is larger.
+        let span = max(maxChunkFrames, Self.historyLength)
+        self.work = [Double](repeating: 0, count: Self.historyLength + span)
+        self.filtered = [Double](repeating: 0, count: span)
     }
 
     mutating func process(_ input: UnsafePointer<Float>, count: Int, channel: Int) {
@@ -81,31 +90,24 @@ struct TruePeakMeter {
     }
 
     private mutating func runFIR(count: Int) {
+        guard count > 0 else { return }
         var best = peak
-        Self.phases.withUnsafeBufferPointer { phaseRows in
-            phaseRows[0].withUnsafeBufferPointer { p0 in
-                phaseRows[1].withUnsafeBufferPointer { p1 in
-                    phaseRows[2].withUnsafeBufferPointer { p2 in
-                        phaseRows[3].withUnsafeBufferPointer { p3 in
-                            work.withUnsafeBufferPointer { w in
-                                let wp = w.baseAddress!
-                                for i in 0..<count {
-                                    let win = wp + i
-                                    var m0 = 0.0, m1 = 0.0, m2 = 0.0, m3 = 0.0
-                                    for k in 0..<Self.tapsPerPhase {
-                                        let v = win[k]
-                                        m0 += v * p0[k]
-                                        m1 += v * p1[k]
-                                        m2 += v * p2[k]
-                                        m3 += v * p3[k]
-                                    }
-                                    let a = max(abs(m0), abs(m1))
-                                    let b = max(abs(m2), abs(m3))
-                                    let m = max(a, b)
-                                    if m > best { best = m }
-                                }
-                            }
-                        }
+        // Read into a local first: `withUnsafeMutableBufferPointer` takes exclusive access to the
+        // whole meter, so the closure cannot reach back for `self.kernels`.
+        let kernels = self.kernels
+        Self.flatPhases.withUnsafeBufferPointer { taps in
+            work.withUnsafeBufferPointer { w in
+                filtered.withUnsafeMutableBufferPointer { out in
+                    for phase in 0..<Self.phaseCount {
+                        kernels.correlate(
+                            w.baseAddress!,
+                            filter: taps.baseAddress! + phase * Self.tapsPerPhase,
+                            tapCount: Self.tapsPerPhase,
+                            into: out.baseAddress!,
+                            count: count
+                        )
+                        let m = kernels.maximumMagnitude(out.baseAddress!, count: count)
+                        if m > best { best = m }
                     }
                 }
             }

@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
@@ -30,13 +31,11 @@ struct KWeightingTests {
             sampleRate: sampleRate,
             seconds: 2.0
         )
-        var channel = KWeightingChannel(sampleRate: sampleRate)
-        var output = [Double](repeating: 0, count: input.count)
+        var channel = KWeightingChannel(sampleRate: sampleRate, maxFrames: input.count)
         let energy = input.withUnsafeBufferPointer { source in
-            output.withUnsafeMutableBufferPointer { sink in
-                channel.process(source.baseAddress!, into: sink.baseAddress!, count: input.count)
-            }
+            channel.process(source.baseAddress!, count: input.count)
         }
+        let output = channel.recentOutput(count: input.count)
         // Skip the first 0.5 s so the RLB high-pass transient is out of the measurement.
         let skip = Int(sampleRate * 0.5)
         var tail = 0.0

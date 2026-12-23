@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
@@ -35,7 +36,7 @@ struct ProjectsAreReadOnlyTests {
             #expect(outcome.parsedTempos == [139.5])
             #expect(outcome.summary.missingSampleCount == 5)
             #expect(outcome.bounceFileNames == [SafetyProjectTree.bounceFileName])
-            #expect(outcome.unusedSampleNames == [LibraryFixtures.unusedStemSampleName])
+            #expect(outcome.unusedSampleNames == [ShelfFixtures.unusedStemSampleName])
 
             let differences = try tree.fingerprint().differences(from: before)
             #expect(
@@ -91,7 +92,7 @@ struct ProjectsAreReadOnlyTests {
             #expect(outcome.summary.failures.isEmpty)
             #expect(outcome.parsedTempos == [139.5])
             #expect(outcome.bounceFileNames == [SafetyProjectTree.bounceFileName])
-            #expect(outcome.unusedSampleNames == [LibraryFixtures.unusedStemSampleName])
+            #expect(outcome.unusedSampleNames == [ShelfFixtures.unusedStemSampleName])
 
             let differences = try tree.fingerprint().differences(from: before)
             #expect(

@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
@@ -8,7 +9,7 @@ struct ProjectScannerTests {
     // MARK: - The real fixture
 
     @Test func findsTheFixtureProjectByTheFallbackRule() throws {
-        let projects = try ProjectScanner().scan(roots: [LibraryFixtures.fixturesRoot])
+        let projects = try ProjectScanner().scan(roots: [ShelfFixtures.fixturesRoot])
 
         #expect(projects.count == 1)
         let project = try #require(projects.first)
@@ -20,7 +21,7 @@ struct ProjectScannerTests {
     }
 
     @Test func separatesTheCurrentSetFromLivesBackups() throws {
-        let project = try #require(try ProjectScanner().scan(roots: [LibraryFixtures.fixturesRoot]).first)
+        let project = try #require(try ProjectScanner().scan(roots: [ShelfFixtures.fixturesRoot]).first)
 
         #expect(project.sets.count == 1)
         #expect(project.currentSet?.name == "Triple Point - UKG Idea 2")
@@ -33,7 +34,7 @@ struct ProjectScannerTests {
     }
 
     @Test func groupsBackupsByFolderEvenThoughTheyCarryAnOldSetName() throws {
-        let project = try #require(try ProjectScanner().scan(roots: [LibraryFixtures.fixturesRoot]).first)
+        let project = try #require(try ProjectScanner().scan(roots: [ShelfFixtures.fixturesRoot]).first)
 
         #expect(Set(project.backups.map(\.setName)) == ["post_ben_ufo"])
         #expect(project.currentSet?.name == "Triple Point - UKG Idea 2")
@@ -41,7 +42,7 @@ struct ProjectScannerTests {
     }
 
     @Test func ordersBackupsByTheStampInTheirNameNotByModificationTime() throws {
-        let project = try #require(try ProjectScanner().scan(roots: [LibraryFixtures.fixturesRoot]).first)
+        let project = try #require(try ProjectScanner().scan(roots: [ShelfFixtures.fixturesRoot]).first)
 
         #expect(project.backups.map { $0.stamp?.description } == [
             "2026-10-26 210033",
@@ -56,7 +57,7 @@ struct ProjectScannerTests {
     }
 
     @Test func backupOrderFollowsTheStampEvenWhenModificationTimesDisagree() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeDirectory("Project/Ableton Project Info")
             try temp.makeFile("Project/Project.als")
             try temp.makeFile(
@@ -76,7 +77,7 @@ struct ProjectScannerTests {
     @Test func ignoresTheUnknownDotFolderInTheFixture() throws {
         var options = ProjectScanner.Options()
         options.discoversBounces = true
-        let projects = try ProjectScanner(options: options).scan(roots: [LibraryFixtures.fixturesRoot])
+        let projects = try ProjectScanner(options: options).scan(roots: [ShelfFixtures.fixturesRoot])
 
         let touched = projects.flatMap { project in
             [project.folder.path]
@@ -92,7 +93,7 @@ struct ProjectScannerTests {
         options.progressInterval = 1
         var updates: [ScanProgress] = []
         let projects = try ProjectScanner(options: options)
-            .scan(roots: [LibraryFixtures.fixturesRoot]) { updates.append($0) }
+            .scan(roots: [ShelfFixtures.fixturesRoot]) { updates.append($0) }
 
         #expect(updates.count > 1)
         #expect(updates.dropLast().allSatisfy { !$0.isFinished })
@@ -104,7 +105,7 @@ struct ProjectScannerTests {
     }
 
     @Test func stopsWhenTheSurroundingTaskIsCancelled() async throws {
-        let root = LibraryFixtures.fixturesRoot
+        let root = ShelfFixtures.fixturesRoot
         let task = Task<[DiscoveredProject], Error> {
             while !Task.isCancelled { await Task.yield() }
             return try ProjectScanner().scan(roots: [root])
@@ -119,7 +120,7 @@ struct ProjectScannerTests {
     // MARK: - Temp trees
 
     @Test func prefersTheProjectInfoFolderOverTheFallback() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Night Bus Home/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Night Bus Home/Night Bus Home.als")
             try temp.makeFile("Night Bus Home/Templates/Idea.als")
@@ -138,7 +139,7 @@ struct ProjectScannerTests {
     }
 
     @Test func treatsANestedProjectFolderAsItsOwnProject() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Pack/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Pack/Pack Demo.als")
             try temp.makeFile("Pack/Kits/Kit Project/Ableton Project Info/Project10_0_0.cfg")
@@ -156,7 +157,7 @@ struct ProjectScannerTests {
     }
 
     @Test func fallsBackToTheFolderAboveBackupWhenOnlyBackupsExist() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Lost Project/Backup/old name [2026-05-04 030201].als")
 
             let projects = try ProjectScanner().scan(roots: [temp.url])
@@ -171,7 +172,7 @@ struct ProjectScannerTests {
     }
 
     @Test func currentSetIsTheMostRecentlyModifiedSet() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeDirectory("Idea Project/Ableton Project Info")
             try temp.makeFile("Idea Project/v1.als", modified: Date(timeIntervalSince1970: 1_000_000))
             try temp.makeFile("Idea Project/v3.als", modified: Date(timeIntervalSince1970: 3_000_000))
@@ -186,7 +187,7 @@ struct ProjectScannerTests {
     }
 
     @Test func skipsHiddenFoldersAppBundlesAndSiblingRoots() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile(".MAKID/hidden.als")
             try temp.makeFile(".Trash/Old Project/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile(".Trash/Old Project/Old.als")
@@ -202,7 +203,7 @@ struct ProjectScannerTests {
     /// Two Live packs in the user's library carry the Finder bundle bit, so macOS reports them as
     /// packages even though they are ordinary folders holding sets.
     @Test func descendsIntoFoldersMacOSReportsAsPackages() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             var pack = try temp.makeDirectory("Convolution Reverb")
             try temp.makeFile("Convolution Reverb/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Convolution Reverb/Lessons/Sets/Making an IR.als")
@@ -218,7 +219,7 @@ struct ProjectScannerTests {
     }
 
     @Test func emptyProjectFoldersAreExcludedUnlessAskedFor() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Empty Project/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Empty Project/Samples/Imported/kick.wav")
             try temp.makeFile("Full Project/Ableton Project Info/Project10_0_0.cfg")
@@ -234,7 +235,7 @@ struct ProjectScannerTests {
     }
 
     @Test func scansEveryInjectedRoot() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("A/Project One/One.als")
             try temp.makeFile("B/Project Two/Two.als")
 
@@ -248,7 +249,7 @@ struct ProjectScannerTests {
     }
 
     @Test func prunedDirectoryNamesAreNotDescendedInto() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Project/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Project/Project.als")
             try temp.makeFile("Project/Samples/Imported/stray.als")
@@ -264,7 +265,7 @@ struct ProjectScannerTests {
     /// a library folder after a destination is already there. The store is pruned whatever the
     /// options say, so a scan never walks it and a snapshot never copies itself.
     @Test func aBackupStoreIsNeverDescendedIntoWhateverTheOptionsSay() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Project/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Project/Project.als")
             try temp.makeFile("\(DestinationLayout.storeFolderName)/objects/ab/restored.als")
