@@ -93,6 +93,30 @@ public struct LibraryStore: Sendable {
 
             guard input.contentParsed else { continue }
 
+            // The save log is appended here, inside the write, because this is the only point at
+            // which the project id and the parsed set both exist: the id is minted by
+            // `upsertProject` a few lines above, and on a first scan there is no project row at
+            // all before that. Carrying a pre-built record on `SetScanInput` would mean inventing
+            // a project id and rewriting it, which is why it is not done that way.
+            if let hash = set.contentHash {
+                let uniqueSamples = Set(
+                    input.samples.compactMap { $0.resolvedPath ?? $0.path }).count
+                try statements.appendSaveLog.execute(arguments: [
+                    projectID,
+                    PathKey.lastComponent(of: set.path),
+                    set.mtime,
+                    hash,
+                    set.size,
+                    set.liveVersion,
+                    set.tempo,
+                    set.trackCount,
+                    set.sceneCount,
+                    uniqueSamples,
+                    Self.encodeJSON(input.plugins.map(\.name)),
+                    Date(),
+                ])
+            }
+
             try statements.deleteSamples.execute(arguments: [setID])
             for sample in input.samples {
                 try statements.insertSample.execute(arguments: [
@@ -375,6 +399,31 @@ public struct LibraryStore: Sendable {
         }
     }
 
+    // MARK: - The save log
+
+    /// Every save Shelf has noticed for a project, newest first (DESIGN.md §4.5).
+    ///
+    /// Ordered by `mtime`, not by when the row was written: a rescan discovers Live's `Backup/`
+    /// files in whatever order the file system hands them over, and the timeline shows when the
+    /// user saved, not when Shelf looked.
+    public func saveLog(projectID: Int64) async throws -> [SaveLogRecord] {
+        try await pool.read { db in
+            try SaveLogRecord.fetchAll(
+                db,
+                sql: "SELECT * FROM save_log WHERE project_id = ? ORDER BY mtime DESC, id DESC",
+                arguments: [projectID])
+        }
+    }
+
+    public func saveLogCount(projectID: Int64) async throws -> Int {
+        try await pool.read { db in
+            try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM save_log WHERE project_id = ?",
+                arguments: [projectID]) ?? 0
+        }
+    }
+
     public func bounces(projectID: Int64) async throws -> [BounceRecord] {
         try await pool.read { db in
             try BounceRecord.fetchAll(
@@ -586,6 +635,7 @@ private struct ScanStatements {
     let insertPlugin: Statement
     let deletePlugins: Statement
     let upsertBounce: Statement
+    let appendSaveLog: Statement
     let updateCurrentSet: Statement
 
     init(_ db: Database) throws {
@@ -659,6 +709,15 @@ private struct ScanStatements {
                 mtime = excluded.mtime,
                 \(keep),
                 hash = excluded.hash
+            """)
+
+        // OR IGNORE, not an upsert: a save log row is a record of something that happened, and
+        // re-parsing the same bytes is not a new save. The unique key is (project_id, content_hash).
+        appendSaveLog = try db.makeStatement(sql: """
+            INSERT OR IGNORE INTO save_log (
+                project_id, set_name, mtime, content_hash, size, live_version, tempo,
+                track_count, scene_count, unique_sample_count, plugins_json, recorded_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """)
 
         updateCurrentSet = try db.makeStatement(

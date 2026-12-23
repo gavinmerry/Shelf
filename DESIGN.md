@@ -314,7 +314,7 @@ Behaviour:
 - `tag(project_id, tag)`
 - `todo(id, project_id, text, done, position)`
 - `set_file(id, project_id, path, is_backup, size, mtime, content_hash, live_version, tempo, time_sig, key_root, key_scale, in_key, track_count, scene_count, arrangement_end_beats, parsed_json)`
-- `save_log(id, project_id, set_name, mtime, content_hash, size, tempo, track_count, scene_count, plugins_json, recorded_at)`
+- `save_log(id, project_id, set_name, mtime, content_hash, size, live_version, tempo, track_count, scene_count, unique_sample_count, plugins_json, recorded_at)` — `live_version` and `unique_sample_count` were added to the original sketch because §4.5 diffs both; without them two of the six "what changed" clauses go blank as soon as Live rotates away the `Backup/` file. Unique on `(project_id, content_hash)`: the hash **is** the identity of a save, so re-parsing a set on every rescan cannot append a duplicate, and versions group by project folder rather than by set name (sets in `Backup/` carry an older name).
 - `sample_ref(set_id, path, relative_path, relative_path_type, resolved_path, status, original_size, original_crc)`
 - `plugin_use(set_id, format, name, maker, uid_or_codes, count, track_names_json)`
 - `installed_plugin(format, name, maker, version, bundle_path, codes)`

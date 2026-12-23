@@ -23,12 +23,19 @@ public enum ShelfSchema {
     /// keyed by `folder_path` and the scan's upsert mints a new row when a folder moves, so hanging
     /// snapshot history off `project.id` would orphan it on a rename and destroy it on a delete.
     public static let v3 = "v3-snapshots"
+    /// Phase 2: the save log (DESIGN.md §4.5).
+    ///
+    /// Carries `live_version` and `unique_sample_count`, which §9's original sketch left out even
+    /// though §4.5 diffs both. Without them two of the six "what changed" clauses would go blank
+    /// as soon as Live rotated away the `Backup/` file the summary was derived from.
+    public static let v4 = "v4-save-log"
 
     public static func migrator() -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
         registerV1(in: &migrator)
         registerV2(in: &migrator)
         registerV3(in: &migrator)
+        registerV4(in: &migrator)
         return migrator
     }
 
@@ -259,6 +266,37 @@ public enum ShelfSchema {
             try db.alter(table: "project") { t in
                 t.add(column: "backup_id", .text)
             }
+        }
+    }
+
+    private static func registerV4(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration(v4) { db in
+            // One row per *save* Shelf has ever noticed (DESIGN.md §4.5), which outlives the
+            // `Backup/` file it was read from — Live rotates those away.
+            try db.create(table: "save_log") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("project_id", .integer).notNull()
+                    .references("project", column: "id", onDelete: .cascade)
+                t.column("set_name", .text).notNull()
+                t.column("mtime", .double).notNull()
+                t.column("content_hash", .text).notNull()
+                t.column("size", .integer).notNull().defaults(to: 0)
+                t.column("live_version", .text)
+                t.column("tempo", .double)
+                t.column("track_count", .integer)
+                t.column("scene_count", .integer)
+                t.column("unique_sample_count", .integer)
+                t.column("plugins_json", .text)
+                t.column("recorded_at", .datetime).notNull()
+                // The content hash IS the identity of a save, so re-parsing a set cannot append a
+                // second row for it. CLAUDE.md: versions are grouped by project folder, not by set
+                // name, which is why the key is (project, hash) and not (set name, hash).
+                t.uniqueKey(["project_id", "content_hash"])
+            }
+            try db.create(
+                index: "save_log_on_project_id_mtime",
+                on: "save_log",
+                columns: ["project_id", "mtime"])
         }
     }
 }
