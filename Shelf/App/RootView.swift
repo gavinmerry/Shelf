@@ -45,7 +45,15 @@ struct RootView: View {
                         BouncePlayerBar(player: player, store: analysisStore)
                     }
                 }
+                // Space, /, Escape, the arrows and Return, once for the whole window (#8). Applied
+                // here rather than per screen for the same reason as the bar above: these act on
+                // the window's transport, and a per-screen copy would work on the Library and
+                // silently not in Settings.
+                .shelfKeyboardShortcuts(model: model, player: player)
         }
+        // Lets the menu bar's Playback items reach this window's transport. A scene value rather
+        // than a global: the player belongs to the window, and a second window would have its own.
+        .focusedSceneValue(\.bouncePlayer, player)
         .frame(minWidth: 1000, minHeight: 640)
         .background(ShelfColor.background)
         .toolbar { toolbar }
@@ -100,7 +108,8 @@ struct RootView: View {
         ToolbarItem(placement: .principal) {
             ShelfSearchField(
                 text: $model.searchText,
-                prompt: "Search projects, plugins, samples, notes\(ShelfGlyph.ellipsis)")
+                prompt: "Search projects, plugins, samples, notes\(ShelfGlyph.ellipsis)",
+                focusRequests: model.searchFocusRequests)
             .frame(minWidth: 240, idealWidth: 340, maxWidth: 420)
         }
 

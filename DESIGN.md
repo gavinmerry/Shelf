@@ -69,6 +69,24 @@ The mockup uses Inter and JetBrains Mono. In the native app, SF Pro and SF Mono 
 
 Top-level navigation is a tab bar or segmented control: **Library · Backups & health · Plugins · Archive · Settings**. A project page opens from the library; an archived project page opens from Archive.
 
+### 3.0 Keyboard
+
+⌘ shortcuts live in the menu bar: ⌘, Settings, ⌘N add folder, ⌘1–⌘5 sections, ⌘F find, ⌘R rescan, ⌘. stop scanning, ⌘[ back from a project.
+
+Single keys are bound to the window, not the menu bar (`ShelfKeyboard`):
+
+| Key | Action |
+|---|---|
+| <kbd>Space</kbd> | Play/pause the loaded bounce |
+| <kbd>/</kbd> | Focus the search field |
+| <kbd>←</kbd> <kbd>→</kbd> | Seek ∓10s — the same step the panel's skip buttons use |
+| <kbd>Return</kbd> | Open the selected project |
+| <kbd>Esc</kbd> | Clear the search, or close the project page |
+
+**None of these are menu key equivalents, deliberately.** `NSMenu` matches a key equivalent *before* the focused view sees the event, so a Play/Pause item bound to <kbd>Space</kbd> would take the space out of every search box and to-do note in the app. They are bound with `onKeyPress` instead, which SwiftUI offers to the focused view first and only walks outward when it returns `.ignored` — so a focused `TextField` keeps its space and `StarRating` keeps <kbd>←</kbd>/<kbd>→</kbd> without either having to know these bindings exist. The **Playback** menu carries the same actions as clickable items so they stay discoverable.
+
+A key Shelf has no use for in the current state is declined rather than swallowed: <kbd>Space</kbd> with nothing loaded, <kbd>Esc</kbd> with nothing to clear or close, the arrows with no bounce. <kbd>↑</kbd>/<kbd>↓</kbd> are never claimed — the Library table needs them.
+
 ### 3.1 Library: `design/screens/01-library.png`
 - **Header:** search (projects, plugins, sample names, notes), **Rescan**, **Back up N changed**.
 - **Sidebar:**

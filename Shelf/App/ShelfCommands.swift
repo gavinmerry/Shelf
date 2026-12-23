@@ -15,6 +15,9 @@ struct ShelfCommands: Commands {
     let startup: AppStartup
 
     @Environment(\.openWindow) private var openWindow
+    /// The front window's transport, published by `RootView`. Nil when no window is open, which
+    /// is what disables the Playback menu rather than letting it act on nothing.
+    @FocusedValue(\.bouncePlayer) private var player
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
@@ -35,6 +38,38 @@ struct ShelfCommands: Commands {
             Divider()
         }
 
+        CommandGroup(after: .textEditing) {
+            Button("Find") { startup.model?.focusSearch() }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(startup.model == nil)
+        }
+
+        // Deliberately **no bare-key shortcuts here**, even though these are exactly the actions
+        // Space and the arrows perform (#8). `NSMenu` matches a key equivalent before the focused
+        // view sees the event, so a Play/Pause item bound to Space would take the space out of
+        // every search box and to-do note in the app. The keys are bound in
+        // `ShelfKeyboardShortcuts`, where the focus system decides whether anything nearer wants
+        // them first; the menu exists so the actions are discoverable and clickable.
+        CommandMenu("Playback") {
+            Button(player?.isPlaying == true ? "Pause" : "Play") { player?.togglePlayPause() }
+                .disabled(player?.currentBounce == nil)
+
+            Divider()
+
+            Button("Back \(Int(ShelfKeyboard.seekSeconds)) Seconds") {
+                seek(by: -ShelfKeyboard.seekSeconds)
+            }
+            .disabled(player?.currentBounce == nil)
+
+            Button("Forward \(Int(ShelfKeyboard.seekSeconds)) Seconds") {
+                seek(by: ShelfKeyboard.seekSeconds)
+            }
+            .disabled(player?.currentBounce == nil)
+
+            Button("Jump to Start") { player?.seek(to: 0) }
+                .disabled(player?.currentBounce == nil)
+        }
+
         CommandMenu("Library") {
             Button("Rescan") { startup.model?.rescan() }
                 .keyboardShortcut("r", modifiers: .command)
@@ -53,6 +88,11 @@ struct ShelfCommands: Commands {
             }
             .disabled(startup.databasePath == nil)
         }
+    }
+
+    private func seek(by delta: TimeInterval) {
+        guard let player else { return }
+        player.seek(to: max(0, player.position + delta))
     }
 
     private func show(_ tab: ShelfTab) {
