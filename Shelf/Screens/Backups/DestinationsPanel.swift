@@ -5,6 +5,8 @@ import SwiftUI
 struct DestinationsPanel: View {
     let destinations: [DestinationRecord]
     let status: (DestinationRecord) -> DestinationStatus?
+    /// The one global schedule, shown on each card that is used for backups (GitHub #18).
+    let schedule: BackupSchedulePolicy
     let onChanged: () -> Void
 
     @Environment(AppModel.self) private var model
@@ -24,7 +26,16 @@ struct DestinationsPanel: View {
                     DestinationCard(
                         destination: destination,
                         status: status(destination),
+                        schedule: schedule,
                         onRemove: { pendingRemoval = destination })
+                }
+                // Said once rather than on every card, so the line above does not read as a
+                // schedule this destination has of its own (GitHub #18).
+                if destinations.contains(where: \.useForBackups) {
+                    Text(BackupText.scheduleIsGlobal)
+                        .shelfFont(.small)
+                        .foregroundStyle(ShelfColor.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -111,10 +122,11 @@ struct DestinationsPanel: View {
     }
 }
 
-/// One destination card: icon, name, connection, capacity bar, and the meta row.
+/// One destination card: icon, name, connection, capacity bar, the meta row and the schedule.
 struct DestinationCard: View {
     let destination: DestinationRecord
     let status: DestinationStatus?
+    let schedule: BackupSchedulePolicy
     let onRemove: () -> Void
 
     var body: some View {
@@ -147,6 +159,14 @@ struct DestinationCard: View {
                     useForArchives: destination.useForArchives))
                     .shelfFont(.small)
                     .foregroundStyle(ShelfColor.muted)
+            }
+
+            if let scheduleText = BackupText.schedule(
+                schedule, useForBackups: destination.useForBackups) {
+                Text(scheduleText)
+                    .shelfFont(.small)
+                    .foregroundStyle(ShelfColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Text(destination.path)

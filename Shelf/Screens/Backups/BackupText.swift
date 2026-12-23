@@ -56,6 +56,34 @@ enum BackupText {
         }
     }
 
+    /// When this destination gets written to, from the one global schedule.
+    ///
+    /// The mockup's NAS card reads "Weekly · Sun 02:00" and its SSD card does not, which reads as a
+    /// schedule per destination. It is not one: DESIGN.md §11 settles that there is a single rule
+    /// for every destination marked for backups, so the card shows **that** rule rather than a
+    /// time nothing would ever honour (GitHub #18).
+    ///
+    /// `nil` for a folder that is not used for backups: an archives-only destination has no
+    /// schedule, and inventing one for it would be the same mistake in a new place.
+    static func schedule(_ policy: BackupSchedulePolicy, useForBackups: Bool) -> String? {
+        guard useForBackups else { return nil }
+        let daily = "daily at \(policy.dailyTime.description)"
+        switch (policy.runsDaily, policy.backsUpWhenLiveQuits) {
+        case (true, true): return "Backed up \(daily) and when Live quits"
+        case (true, false): return "Backed up \(daily)"
+        case (false, true): return "Backed up when Live quits"
+        case (false, false): return "Backed up only when you ask"
+        }
+    }
+
+    /// Said once under the cards, because the line above is on every one of them.
+    ///
+    /// It also answers the other half of GitHub #18: a run writes to **every** destination marked
+    /// for backups. There is no nominated primary — `destination` has no such column and
+    /// `DestinationStore.destinationsForBackups()` returns all of them.
+    static let scheduleIsGlobal =
+        "One schedule covers every destination marked for backups. Change it in Backup rules."
+
     // MARK: - Snapshots
 
     /// "Today 07:00", "Yesterday 23:14", "8 Nov 07:00", "14 Oct 2024 07:00" — the timeline's

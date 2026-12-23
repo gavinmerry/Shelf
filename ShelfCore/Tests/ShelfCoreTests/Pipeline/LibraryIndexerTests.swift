@@ -8,11 +8,8 @@ struct LibraryIndexerTests {
 
     // MARK: - Helpers
 
-    /// Reports a file as present only when it really exists *and* sits inside the throwaway
-    /// library. Without this, the fixture's absolute `Path` values resolve on the developer's Mac
-    /// and the five missing samples vanish (fixtures/README.md).
     private static func existenceChecker(_ library: IndexerTestLibrary) -> RootScopedExistenceChecker {
-        RootScopedExistenceChecker([library.root, library.root.resolvingSymlinksInPath()])
+        library.existenceChecker
     }
 
     private static func indexer(
@@ -20,14 +17,7 @@ struct LibraryIndexerTests {
         _ database: ShelfDatabase,
         configure: (inout LibraryIndexer.Options) -> Void = { _ in }
     ) -> LibraryIndexer {
-        var options = LibraryIndexer.Options()
-        options.userLibraryRoot = library.userLibrary
-        options.packRoots = []
-        configure(&options)
-        return LibraryIndexer(
-            database: database,
-            options: options,
-            fileExistence: existenceChecker(library))
+        library.indexer(database, configure: configure)
     }
 
     /// The `RelativePathType` 6 paths the fixture's current set refers to, read from the set

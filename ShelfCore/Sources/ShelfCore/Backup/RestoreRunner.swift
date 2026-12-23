@@ -76,6 +76,10 @@ public struct RestoreReport: Sendable, Equatable {
         /// The bytes in the store no longer hash to their name: bit rot, a truncated object, or a
         /// cloud folder that has a placeholder where the file should be (principle 4).
         case objectFailedVerification(sha256: String)
+        /// The object came out of the store intact and the bytes that landed in the restore folder
+        /// are not those bytes: a volume that accepted a write and lost it, or a short write to a
+        /// nearly full disk. Only ever reported when `verifyWritten` is on (GitHub #42).
+        case writtenBytesFailedVerification(sha256: String)
         case noContentHash
         case noLinkTarget
         /// A folder on the way to this entry could not be created, or something is already there
@@ -95,6 +99,8 @@ public struct RestoreReport: Sendable, Equatable {
                 "The backed-up copy of that file is no longer in the destination"
             case .objectFailedVerification:
                 "The backed-up copy of that file did not match its checksum"
+            case .writtenBytesFailedVerification:
+                "The restored copy of that file did not match its checksum, so it was not kept"
             case .noContentHash:
                 "The backup has no checksum for that file"
             case .noLinkTarget:
@@ -129,6 +135,15 @@ public struct RestoreReport: Sendable, Equatable {
     public var bytesRestored: Int64
     /// In manifest order, each naming the file and why it is not there.
     public var skipped: [Skipped]
+    /// Whether this run re-read what it wrote at all (`RestoreRunner.VerifyWritten`, GitHub #42).
+    ///
+    /// Recorded separately from `verifiedPaths` because an empty list is ambiguous on its own: a
+    /// run that verified nothing and a run that restored nothing look identical, and "complete" has
+    /// to mean the same thing every time it is shown.
+    public var verifiedWrittenBytes: Bool
+    /// Files whose bytes were read back and checked against the manifest's checksum before they
+    /// were allowed into the restore folder, in manifest order. Empty when verification was off.
+    public var verifiedPaths: [String]
 
     public var folderName: String { folder.lastPathComponent }
 
@@ -166,6 +181,12 @@ public struct RestoreProgress: Sendable, Equatable {
 ///   there is exactly the signal that makes that entry a skip. This is why the run tracks the
 ///   folders it made instead of asking the file system whether a parent exists.
 ///
+/// **What is verified, and when.** `ObjectStore.copyOut` always proves the object in the store
+/// hashes to its name. Whether the bytes that *landed* are read back as well is `verifyWritten`:
+/// on by default below a size, because the check costs a third pass over the project
+/// (GitHub #42). `RestoreReport.verifiedWrittenBytes` and `verifiedPaths` say which files a run
+/// actually checked, so "complete" does not quietly mean two different things.
+///
 /// **A partial restore proceeds.** An object that fails its hash, or that pruning removed, is named
 /// in the report and the run carries on. Aborting would throw away the 95% that is intact, which is
 /// the opposite of what somebody restoring a lost project wants, and nothing is overwritten, so a
@@ -173,14 +194,46 @@ public struct RestoreProgress: Sendable, Equatable {
 /// which of the two happened; only the failures in `RestoreError` — no folder, no destination —
 /// stop a run, because then there is nothing to carry on with.
 public struct RestoreRunner: Sendable {
+    /// Whether a restore reads back what it wrote before it counts it (GitHub #42).
+    ///
+    /// `ObjectStore.copyOut` verifies the object *in the store*, which catches bit rot and a
+    /// half-synced cloud file. It does not catch a volume that accepts a write and loses it, or a
+    /// short write to a nearly full disk — and the one moment a user relies on a backup is the one
+    /// moment that would bite, with the report saying the restore succeeded.
+    ///
+    /// It is an option rather than a rule because the check reads the project a third time (once
+    /// out of the store, once back in), which is real money on a multi-GB project. The size is the
+    /// whole restore's, decided once from the manifest, so every file in a run is treated the same
+    /// way and `RestoreReport.verifiedWrittenBytes` means something.
+    public enum VerifyWritten: Sendable, Equatable {
+        case always
+        case never
+        /// Verify when the manifest's files add up to no more than this many bytes.
+        case underTotalSize(Int64)
+
+        /// 4 GB: a Live project that fits comfortably inside it is cheap to read twice, and one
+        /// that does not is a project where the extra pass is minutes rather than seconds.
+        public static let standard = VerifyWritten.underTotalSize(4_000_000_000)
+
+        func applies(toTotalBytes bytes: Int64) -> Bool {
+            switch self {
+            case .always: true
+            case .never: false
+            case .underTotalSize(let limit): bytes <= limit
+            }
+        }
+    }
+
     /// `<name> (restored 2 Nov)` through `… 99`. Past that, something is wrong that another folder
     /// will not fix.
     public static let maximumNameAttempts = 99
 
     public let store: ObjectStore
+    public let verifyWritten: VerifyWritten
 
-    public init(store: ObjectStore) {
+    public init(store: ObjectStore, verifyWritten: VerifyWritten = .standard) {
         self.store = store
+        self.verifyWritten = verifyWritten
     }
 
     /// Restores `manifest` into a new folder inside `parentFolder`.
@@ -222,13 +275,19 @@ public struct RestoreRunner: Sendable {
             fileManager: fileManager)
         let folderKey = PathKey.make(folder)
 
+        // Decided once, before anything is written, from what the manifest says the restore weighs.
+        let verifies = verifyWritten.applies(
+            toTotalBytes: manifest.entries.reduce(0) { $0 + ($1.kind == .file ? ($1.size ?? 0) : 0) })
+
         var report = RestoreReport(
             folder: folder,
             filesRestored: 0,
             directoriesRestored: 0,
             symlinksRestored: 0,
             bytesRestored: 0,
-            skipped: [])
+            skipped: [],
+            verifiedWrittenBytes: verifies,
+            verifiedPaths: [])
 
         // Sorted, so a parent is always created before anything inside it. Lexicographic order on
         // `/`-separated paths does that for free: `Samples` sorts before `Samples/take.wav`.
@@ -307,7 +366,8 @@ public struct RestoreRunner: Sendable {
                     continue
                 }
                 do {
-                    try write(sha256: sha256, to: target, fileManager: fileManager)
+                    try write(
+                        sha256: sha256, to: target, verifying: verifies, fileManager: fileManager)
                 } catch {
                     report.skipped.append(.init(
                         path: entry.path, kind: entry.kind, reason: Self.reason(for: error)))
@@ -317,6 +377,7 @@ public struct RestoreRunner: Sendable {
                 writtenPaths.insert(key)
                 report.filesRestored += 1
                 report.bytesRestored += entry.size ?? 0
+                if verifies { report.verifiedPaths.append(entry.path) }
 
             case .symlink:
                 guard let linkTarget = entry.linkTarget, !linkTarget.isEmpty else {
@@ -426,16 +487,31 @@ public struct RestoreRunner: Sendable {
     /// that puts the file where the manifest says is `moveItem`, which fails rather than replacing.
     /// A failed verification therefore leaves a temp file to delete and no file at the real path.
     ///
-    /// What is checked is the object *in the store*, before it is copied — not the bytes that
-    /// landed in the restored folder. `ObjectStore.put` re-reads what it wrote, and principle 4
-    /// arguably asks the same of a restore; it is not done here because it would make a restore read
-    /// every file three times, and the write path already throws on a short write. Worth revisiting
-    /// if a restored project ever turns out wrong on a flaky volume.
-    private func write(sha256: String, to target: URL, fileManager: FileManager) throws {
+    /// `copyOut` checks the object *in the store*, before it is copied. With `verifying` on, the
+    /// bytes that came out are hashed too — the restore's half of principle 4, and the only check
+    /// that the volume which accepted the write actually kept it (GitHub #42).
+    ///
+    /// The check happens before the rename, exactly as `ObjectStore.put` does it on the way in.
+    /// That is deliberate: the temp file is a sibling of the real path, so the `moveItem` that
+    /// follows is a rename within the volume and moves no bytes, and a failure therefore leaves a
+    /// temp file to delete rather than a file in the restore folder that is quietly wrong.
+    private func write(
+        sha256: String,
+        to target: URL,
+        verifying: Bool,
+        fileManager: FileManager
+    ) throws {
         let temporary = target.deletingLastPathComponent()
             .appendingPathComponent(".shelf-restore-\(UUID().uuidString).tmp", isDirectory: false)
         do {
             try store.copyOut(sha256: sha256, to: temporary)
+            if verifying {
+                let landed = try FileHash.sha256Hex(contentsOf: temporary)
+                guard landed == sha256 else {
+                    throw RestoreWriteError.writtenBytesFailedVerification(
+                        sha256: sha256, actual: landed)
+                }
+            }
             try fileManager.moveItem(at: temporary, to: target)
         } catch {
             try? fileManager.removeItem(at: temporary)
@@ -470,8 +546,19 @@ public struct RestoreRunner: Sendable {
             return .objectMissing(sha256: sha256)
         case ObjectStoreError.verificationFailed(let expected, _):
             return .objectFailedVerification(sha256: expected)
+        case RestoreWriteError.writtenBytesFailedVerification(let sha256, _):
+            return .writtenBytesFailedVerification(sha256: sha256)
         default:
             return .writeFailed(String(describing: error))
         }
     }
+}
+
+/// Thrown only inside `RestoreRunner.write`, and only with `verifyWritten` on.
+///
+/// Not a `RestoreError`: those are the three failures that stop a whole run, and this one skips a
+/// file and carries on like every other per-file failure. `actual` is carried so a log can say what
+/// the bytes hashed to instead.
+enum RestoreWriteError: Error, Equatable, Sendable {
+    case writtenBytesFailedVerification(sha256: String, actual: String)
 }

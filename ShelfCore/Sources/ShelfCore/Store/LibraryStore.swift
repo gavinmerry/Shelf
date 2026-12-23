@@ -357,6 +357,26 @@ public struct LibraryStore: Sendable {
         }
     }
 
+    /// Every sample reference of the named sets, in set then id order.
+    ///
+    /// One query rather than one per set, because the archive check asks this of every set version
+    /// a project has and the real library holds projects with dozens (GitHub #45). An empty list of
+    /// ids answers empty without touching the database — `IN ()` is not valid SQLite.
+    public func samples(setIDs: [Int64]) async throws -> [SampleRefRecord] {
+        guard !setIDs.isEmpty else { return [] }
+        return try await pool.read { db in
+            let placeholders = databaseQuestionMarks(count: setIDs.count)
+            return try SampleRefRecord.fetchAll(
+                db,
+                sql: """
+                    SELECT * FROM sample_ref
+                    WHERE set_id IN (\(placeholders))
+                    ORDER BY set_id, id
+                    """,
+                arguments: StatementArguments(setIDs))
+        }
+    }
+
     public func sampleCounts(setID: Int64) async throws -> [SampleRefRecord.Status: Int] {
         try await pool.read { db in
             var counts: [SampleRefRecord.Status: Int] = [:]

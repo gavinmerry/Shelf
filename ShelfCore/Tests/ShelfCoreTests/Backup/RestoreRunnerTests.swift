@@ -50,8 +50,24 @@ struct RestoreRunnerTests {
         try Data(contents.utf8).write(to: url)
     }
 
-    private func runner(_ world: World) -> RestoreRunner {
-        RestoreRunner(store: ObjectStore(destination: world.destination))
+    private func runner(
+        _ world: World,
+        verifyWritten: RestoreRunner.VerifyWritten = .standard,
+        copyBytes: @escaping ObjectStore.Copier = ObjectStore.streamCopy
+    ) -> RestoreRunner {
+        RestoreRunner(
+            store: ObjectStore(destination: world.destination, copyBytes: copyBytes),
+            verifyWritten: verifyWritten)
+    }
+
+    /// Writes bytes the source does not contain: a volume that accepts a write and keeps something
+    /// else. Injected for the same reason `ObjectStore`'s copier is — a closed write path gives a
+    /// test no way to lose bytes in flight, which would leave the verification step decoration that
+    /// could be deleted with every test still green.
+    private static let losesBytes: ObjectStore.Copier = { _, destination in
+        let data = Data("not the bytes that were asked for".utf8)
+        try data.write(to: destination)
+        return Int64(data.count)
     }
 
     /// Lists the project the way a backup run would and puts every object in the store, so a test
@@ -96,9 +112,11 @@ struct RestoreRunnerTests {
     private func restore(
         _ world: World,
         _ manifest: SnapshotManifest,
-        into parent: URL? = nil
+        into parent: URL? = nil,
+        verifyWritten: RestoreRunner.VerifyWritten = .standard,
+        copyBytes: @escaping ObjectStore.Copier = ObjectStore.streamCopy
     ) throws -> RestoreReport {
-        try runner(world).restore(
+        try runner(world, verifyWritten: verifyWritten, copyBytes: copyBytes).restore(
             manifest,
             into: parent ?? world.projects,
             now: restoredOn,
@@ -395,6 +413,109 @@ struct RestoreRunnerTests {
 
             #expect(report.skipped.map(\.reason) == [.noContentHash, .noLinkTarget])
             #expect(names(in: report.folder).isEmpty)
+        }
+    }
+
+    // MARK: - Reading back what was written (GitHub #42)
+
+    /// Principle 4 on the way out. `copyOut` proves the object in the store is intact; only this
+    /// proves the bytes reached the restore folder.
+    @Test("A restore under the size limit re-reads every file it wrote, and says which")
+    func aSmallRestoreVerifiesWhatItWrote() throws {
+        try withWorld { world in
+            try write(world, "Night Bus Home.als", "<Ableton/>")
+            try write(world, "Samples/Recorded/take.wav", "audio bytes")
+            let snapshot = try backUp(world)
+
+            let report = try restore(world, snapshot)
+
+            #expect(report.verifiedWrittenBytes)
+            #expect(report.verifiedPaths.count == report.filesRestored)
+            #expect(report.verifiedPaths.contains("Night Bus Home.als"))
+            #expect(report.verifiedPaths.contains("Samples/Recorded/take.wav"))
+            #expect(report.isComplete)
+        }
+    }
+
+    /// The report has to distinguish "verified nothing" from "restored nothing", or "complete"
+    /// means something different depending on a setting nobody can see.
+    @Test("With verification off the report says so rather than showing an empty list")
+    func verificationCanBeSwitchedOff() throws {
+        try withWorld { world in
+            try write(world, "Night Bus Home.als", "<Ableton/>")
+            let snapshot = try backUp(world)
+
+            let report = try restore(world, snapshot, verifyWritten: .never)
+
+            #expect(!report.verifiedWrittenBytes)
+            #expect(report.verifiedPaths.isEmpty)
+            #expect(report.filesRestored == 1)
+            #expect(report.isComplete)
+        }
+    }
+
+    /// The default: on for a project small enough that reading it a third time is cheap, off for
+    /// one where it is minutes.
+    @Test("The size limit decides, from the manifest, before anything is written")
+    func theSizeLimitDecidesPerRun() throws {
+        try withWorld { world in
+            try write(world, "Night Bus Home.als", "<Ableton/>")
+            try write(world, "Samples/Recorded/take.wav", "audio bytes")
+            let snapshot = try backUp(world)
+            let total = snapshot.entries.reduce(Int64(0)) { $0 + ($1.size ?? 0) }
+
+            let atTheLimit = try restore(
+                world, snapshot, verifyWritten: .underTotalSize(total))
+            let overIt = try restore(
+                world, snapshot, verifyWritten: .underTotalSize(total - 1))
+
+            #expect(atTheLimit.verifiedWrittenBytes)
+            #expect(!overIt.verifiedWrittenBytes)
+            #expect(RestoreRunner.VerifyWritten.standard == .underTotalSize(4_000_000_000))
+        }
+    }
+
+    /// The failure the option exists for: the object in the store is perfect and the bytes that
+    /// landed are not. Caught before the rename, so nothing wrong ever appears in the folder.
+    @Test("A file whose bytes did not land is caught and never reaches the restore folder")
+    func bytesThatDidNotLandAreCaught() throws {
+        try withWorld { world in
+            let sha256 = try putObject(world, "the real bytes")
+            let snapshot = manifest(world, [
+                SnapshotManifest.Entry(path: "take.wav", kind: .file, sha256: sha256, size: 14),
+            ])
+
+            let report = try restore(world, snapshot, copyBytes: Self.losesBytes)
+
+            #expect(report.verifiedWrittenBytes)
+            #expect(report.filesRestored == 0)
+            #expect(report.verifiedPaths.isEmpty)
+            #expect(report.skipped.map(\.reason)
+                == [.writtenBytesFailedVerification(sha256: sha256)])
+            #expect(!report.isComplete)
+            // No file at the real path, and no temp file left to be mistaken for the project's.
+            #expect(names(in: report.folder).isEmpty)
+            #expect(report.skipped[0].reason.message.contains("not kept"))
+        }
+    }
+
+    /// The other half of the same fact, and the honest cost of switching the option off: the same
+    /// lost write goes unnoticed and the report calls the restore complete.
+    @Test("With verification off, bytes that did not land are not noticed")
+    func bytesThatDidNotLandAreMissedWithVerificationOff() throws {
+        try withWorld { world in
+            let sha256 = try putObject(world, "the real bytes")
+            let snapshot = manifest(world, [
+                SnapshotManifest.Entry(path: "take.wav", kind: .file, sha256: sha256, size: 14),
+            ])
+
+            let report = try restore(
+                world, snapshot, verifyWritten: .never, copyBytes: Self.losesBytes)
+
+            #expect(report.isComplete)
+            #expect(report.filesRestored == 1)
+            let restored = report.folder.appendingPathComponent("take.wav")
+            #expect(try String(contentsOf: restored, encoding: .utf8) != "the real bytes")
         }
     }
 

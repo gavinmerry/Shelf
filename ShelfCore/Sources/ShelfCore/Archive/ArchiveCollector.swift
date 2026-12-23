@@ -113,12 +113,30 @@ public struct ArchiveCollectReport: Sendable, Equatable {
     /// sample the user re-downloaded would make a stale one block an archive that is perfectly
     /// fine. So this is shown, not enforced. It is the only signal available for a repoint that
     /// resolves to the wrong file of the right name, which the resolve check below cannot see.
-    public struct SizeMismatch: Sendable, Equatable {
+    /// `Hashable` so a list can be drawn from it: two staged set versions can both reference the
+    /// same collected file, so the relative path alone does not identify a row.
+    public struct SizeMismatch: Sendable, Equatable, Hashable {
         public var set: String
         public var index: Int
         public var relativePath: String
         public var recorded: Int64
         public var found: Int64
+
+        /// Public so the app can build one: the wizard's step 2 lists these (GitHub #43), and the
+        /// wording that does it is tested without running a collect.
+        public init(
+            set: String,
+            index: Int,
+            relativePath: String,
+            recorded: Int64,
+            found: Int64
+        ) {
+            self.set = set
+            self.index = index
+            self.relativePath = relativePath
+            self.recorded = recorded
+            self.found = found
+        }
     }
 
     /// The folder the archive copy is in. It did not exist before this run.
