@@ -64,7 +64,16 @@ struct SyntheticLibraryScaleTests {
 
         let database = try ShelfDatabase(
             fileURL: root.appendingPathComponent("library.db", isDirectory: false))
-        let indexer = LibraryIndexer(database: database)
+        // Deliberately gentler than the shipping default, which sizes itself to the machine.
+        // `swift test` runs suites in parallel, and this one is by far the heaviest: left
+        // unbounded it saturated the GCD pool for minutes on CI and starved
+        // `DestinationProberTests`, whose probe then reported a false timeout after 278 seconds.
+        // A scale test exists to show the scan completes and the cache hits, not to find out how
+        // many cores the runner has, so it takes two and leaves the rest alone.
+        var options = LibraryIndexer.Options()
+        options.maxConcurrentParses = 2
+        options.maxConcurrentAnalyses = 1
+        let indexer = LibraryIndexer(database: database, options: options)
 
         let coldStart = DispatchTime.now().uptimeNanoseconds
         let cold = try await indexer.refresh(roots: [root])
