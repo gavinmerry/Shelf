@@ -54,4 +54,32 @@ Tempo is 139.5 throughout. Unique samples are 11 in the October/18 Dec versions 
 - **Samples nested inside a Drum Rack**: 5 of the 12 sample refs hang off `DrumCell > UserSample`, not off any clip, so a clip-only walk misses every sample that is actually present.
 - A plugin on `LiveSet/MainTrack`, which is a sibling of `Tracks` — a `Tracks`-only walk misses FASTERMASTER.
 
-Not covered here, so don't assume the parser handles them: grouped tracks, frozen/comped tracks, a plugin nested inside a rack, VST2, Core Library/Pack samples, and Live 10/11 sets.
+Not covered here, so don't assume the parser handles them: grouped tracks, frozen/comped tracks, a plugin nested inside a rack, VST2, Core Library/Pack samples, and Live 10/11 sets. Two more fixtures are wanted for exactly those — see below.
+
+## `Feature Sweep/` — **not captured yet**
+
+One Live 12 set covering the seven features nothing currently exercises (issue #12): a group track with two tracks inside it, a frozen track, a comped take, a plugin nested *inside* a rack, a VST2 instance, a Pack sample, a Core Library sample, and a known scale.
+
+`ShelfCore/Tests/ShelfCoreTests/ALS/PendingFixtureTests.swift` already holds the tests and **skips every one until this folder exists**. Drop the folder in and they start running; `LibraryFixtures.fixturesRoot` finds it by shape, so no code change is needed.
+
+What to save, and why each item is there, is in [`docs/capturing-fixtures.md`](../docs/capturing-fixtures.md). Record the expected values here once it exists, in the same shape as the table above — this file is the source of truth the tests assert against.
+
+| Field | Expected |
+|---|---|
+| Creator | *(to record)* |
+| Tracks | *(to record — including how many are group tracks and which point at them)* |
+| Plugins | *(to record — the VST2 by name and format, and the one inside the rack)* |
+| Key | *(to record — save in **G Minor**, so neither root nor scale is index 0 and an off-by-one shows up)* |
+| Sample references | *(to record — with the `RelativePathType` of the Pack and Core Library ones)* |
+
+## `Legacy Live/` — **not captured yet**
+
+One Live 10 or 11 set, needing nothing more than a single audio clip referencing one sample. The version that saved it is the whole point.
+
+It settles three things DESIGN.md §11 records as unconfirmed: the `MasterTrack` and `RootNote` element names, and whether older Live actually writes the nested `PathElement` form for `RelativePath`. Shelf already detects and refuses that form with an explanation (#41) and `ALSLegacyNestedPathTests` proves the detection against a synthesised set — but nobody has seen a real one. If it turns out Live 10/11 writes flat attributes too, that is a good result and #41's refusal is dead code worth deleting.
+
+| Field | Expected |
+|---|---|
+| Creator | *(to record — must be Live 10.x or 11.x)* |
+| Main/master track element | *(to record — `MasterTrack` or `MainTrack`)* |
+| `RelativePath` form | *(to record — flat `Value` attribute, or nested `PathElement` children)* |
