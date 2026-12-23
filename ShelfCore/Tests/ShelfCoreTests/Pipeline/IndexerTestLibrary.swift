@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
@@ -42,7 +43,7 @@ struct IndexerTestLibrary {
         try fileManager.createDirectory(
             at: destination.deletingLastPathComponent(),
             withIntermediateDirectories: true)
-        try fileManager.copyItem(at: LibraryFixtures.triplePoint, to: destination)
+        try fileManager.copyItem(at: ShelfFixtures.triplePoint, to: destination)
 
         // The copy carries the fixture's set name; rename it so each project has its own.
         let original = destination.appendingPathComponent("Triple Point - UKG Idea 2.als")

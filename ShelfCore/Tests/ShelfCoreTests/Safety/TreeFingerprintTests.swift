@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 
 /// The read-only invariant is only worth as much as the instrument that measures it, so the
@@ -37,7 +38,7 @@ struct TreeFingerprintTests {
 
     @Test("Dotfiles, dot-folders and empty files are all fingerprinted")
     func coversHiddenEntriesAndEmptyFiles() throws {
-        try withLibraryTemporaryFolder { folder in
+        try withTemporaryFolder { folder in
             try folder.makeFile(".MAKID/project-data.json", contents: "{}")
             try folder.makeFile("Icon", contents: "")
             try folder.makeDirectory("Samples/Processed")
@@ -60,7 +61,7 @@ struct TreeFingerprintTests {
 
     @Test("A new file is reported by path")
     func noticesAnAddedFile() throws {
-        try withLibraryTemporaryFolder { folder in
+        try withTemporaryFolder { folder in
             try folder.makeFile("Set.als", contents: "set")
             let before = try TreeFingerprint.read(folder.url)
 
@@ -74,7 +75,7 @@ struct TreeFingerprintTests {
 
     @Test("A rewritten file is caught even when its size and modification date are unchanged")
     func noticesContentChangedBehindAnUnchangedStamp() throws {
-        try withLibraryTemporaryFolder { folder in
+        try withTemporaryFolder { folder in
             let stamp = Date(timeIntervalSince1970: 1_700_000_000)
             let file = try folder.makeFile("Samples/loop.wav", contents: "aaaa", modified: stamp)
             let before = try TreeFingerprint.read(folder.url)
@@ -92,7 +93,7 @@ struct TreeFingerprintTests {
 
     @Test("A touched file is caught even when its contents are unchanged")
     func noticesATouchedFile() throws {
-        try withLibraryTemporaryFolder { folder in
+        try withTemporaryFolder { folder in
             let file = try folder.makeFile(
                 "Set.als",
                 contents: "set",
@@ -111,7 +112,7 @@ struct TreeFingerprintTests {
 
     @Test("A deleted file is reported by path")
     func noticesARemovedFile() throws {
-        try withLibraryTemporaryFolder { folder in
+        try withTemporaryFolder { folder in
             let file = try folder.makeFile("Samples/loop.wav", contents: "aaaa")
             try folder.makeFile("Set.als", contents: "set")
             let before = try TreeFingerprint.read(folder.url)
@@ -125,7 +126,7 @@ struct TreeFingerprintTests {
 
     @Test("An unchanged tree reports no differences")
     func anUnchangedTreeIsQuiet() throws {
-        try withLibraryTemporaryFolder { folder in
+        try withTemporaryFolder { folder in
             try folder.makeFile("Set.als", contents: "set")
             try folder.makeFile("Samples/Processed/Crop/loop.wav", contents: "aaaa")
             try folder.makeFile(".MAKID/project-data.json", contents: "{}")

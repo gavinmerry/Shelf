@@ -1,20 +1,11 @@
 import Foundation
 import ShelfCore
+import ShelfTestSupport
 
+/// The `.als` files inside the fixture project. The folder itself is located by `ShelfFixtures`,
+/// which both test targets share (GitHub #39).
 enum ALSFixtures {
-    static let repositoryRoot: URL = {
-        var url = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent()
-        while url.path != "/" {
-            let marker = url.appendingPathComponent("fixtures/README.md")
-            if FileManager.default.fileExists(atPath: marker.path) { return url }
-            url = url.deletingLastPathComponent()
-        }
-        fatalError("Could not locate the repository root from \(#filePath)")
-    }()
-
-    static var projectFolder: URL {
-        repositoryRoot.appendingPathComponent("fixtures/Triple Point - UKG Idea 2")
-    }
+    static var projectFolder: URL { ShelfFixtures.triplePoint }
 
     static var currentSet: URL {
         projectFolder.appendingPathComponent("Triple Point - UKG Idea 2.als")
@@ -40,39 +31,6 @@ enum ALSFixtures {
     static func parseCurrentSet() throws -> ALSDocument {
         try ALSParser.parse(fileURL: currentSet)
     }
-}
-
-/// Reports a file as present only when it exists *and* sits under one of the injected
-/// roots. Without this, every absolute `Path` in the fixture resolves on the
-/// developer's Mac and the expected missing samples vanish.
-struct RootScopedExistenceChecker: FileExistenceChecking {
-    let roots: [String]
-
-    init(_ roots: [URL]) {
-        self.roots = roots.map { $0.standardizedFileURL.path }
-    }
-
-    func fileExists(atPath path: String) -> Bool {
-        let isUnderARoot = roots.contains { path == $0 || path.hasPrefix($0 + "/") }
-        guard isUnderARoot else { return false }
-        return FileManager.default.fileExists(atPath: path)
-    }
-}
-
-/// Existence driven entirely by an explicit set of paths.
-struct StubExistenceChecker: FileExistenceChecking {
-    let existing: Set<String>
-
-    init(_ existing: some Sequence<String>) {
-        self.existing = Set(existing)
-    }
-
-    func fileExists(atPath path: String) -> Bool { existing.contains(path) }
-}
-
-/// Everything exists. Models the trap the resolver tests exist to catch.
-struct EverythingExistsChecker: FileExistenceChecking {
-    func fileExists(atPath path: String) -> Bool { true }
 }
 
 func makeTemporaryDirectory(_ label: String) throws -> URL {

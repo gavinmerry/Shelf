@@ -1,33 +1,37 @@
 import Foundation
-@testable import ShelfCore
+import ShelfCore
 
 /// A complete snapshot of a folder tree: every entry's relative path, kind, size, SHA-256 content
 /// hash and modification date, dotfiles and dot-folders included.
 ///
 /// This is the instrument behind DESIGN.md principle 1 ("projects are read-only"): take one before
 /// the pipeline runs, one after, and `differences(from:)` names anything that moved.
-struct TreeFingerprint: Sendable {
-    enum Kind: String, Sendable {
+///
+/// It lives in `ShelfTestSupport` rather than beside the tests that first needed it so that
+/// `ShelfPlatformTests` can hold the same thing to the zip and the destination probe — a full
+/// archive run spans both targets, and the safety instrument has to reach across the same seam.
+public struct TreeFingerprint: Sendable {
+    public enum Kind: String, Sendable {
         case file
         case directory
         case symlink
     }
 
-    struct Entry: Sendable, Equatable {
-        var kind: Kind
+    public struct Entry: Sendable, Equatable {
+        public var kind: Kind
         /// `nil` for a directory, whose size on disk says nothing about its contents.
-        var size: Int64?
+        public var size: Int64?
         /// SHA-256 of a file's bytes, or of a symlink's destination path. `nil` for a directory.
-        var contentHash: String?
-        var modified: Date
+        public var contentHash: String?
+        public var modified: Date
     }
 
-    let root: URL
-    let entries: [String: Entry]
+    public let root: URL
+    public let entries: [String: Entry]
 
-    var paths: [String] { entries.keys.sorted() }
+    public var paths: [String] { entries.keys.sorted() }
 
-    static func read(_ root: URL) throws -> TreeFingerprint {
+    public static func read(_ root: URL) throws -> TreeFingerprint {
         var entries: [String: Entry] = [:]
         try appendEntries(in: root, prefix: "", to: &entries)
         return TreeFingerprint(root: root, entries: entries)
@@ -79,7 +83,7 @@ struct TreeFingerprint: Sendable {
 
     /// One line per change, each naming the path and what about it moved. Empty means the tree is
     /// byte-for-byte and timestamp-for-timestamp identical.
-    func differences(from previous: TreeFingerprint) -> [String] {
+    public func differences(from previous: TreeFingerprint) -> [String] {
         var report: [String] = []
 
         for path in previous.paths where entries[path] == nil {
@@ -116,7 +120,7 @@ struct TreeFingerprint: Sendable {
 }
 
 extension TreeFingerprint.Entry {
-    var kindAndSize: String {
+    public var kindAndSize: String {
         guard let size else { return kind.rawValue }
         return "\(kind.rawValue) of \(size) bytes"
     }
@@ -141,8 +145,8 @@ extension TreeFingerprint.Entry {
 /// SHA-256 (FIPS 180-4). The implementation moved into `ShelfCore` itself when bounces started
 /// being hashed for the analysis cache (DESIGN.md §4.9); `TreeFingerprintTests` still checks it
 /// against the published vectors from here.
-enum TreeHash {
-    static func sha256Hex(_ message: Data) -> String {
+public enum TreeHash {
+    public static func sha256Hex(_ message: Data) -> String {
         FileHash.sha256Hex(message)
     }
 }
