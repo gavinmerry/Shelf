@@ -247,6 +247,39 @@ struct ScanWriteTests {
         }
     }
 
+    /// Rebuild library must not destroy what a rescan can never find again. Once DESIGN.md §6.5
+    /// bins an archived project's folder, its bounce rows are the only record of the listening
+    /// copies, peaks and loudness the archive promised to keep.
+    @Test func clearScanDataKeepsAnArchivedProjectsBouncesAndSets() async throws {
+        try await withTempDatabase { database in
+            let liveID = try await makeProject(database, folderPath: "/tmp/Live One", displayName: "Live One")
+            let archivedID = try await makeProject(
+                database, folderPath: "/tmp/Archived One", displayName: "Archived One")
+            for id in [liveID, archivedID] {
+                try await database.write { db in
+                    var bounce = BounceRecord(
+                        projectID: id,
+                        path: "/tmp/b-\(id).wav",
+                        lufsI: -9.5,
+                        listeningCopyPath: "/listening/\(id).m4a")
+                    try bounce.insert(db)
+                }
+            }
+            try await database.write { db in
+                try db.execute(
+                    sql: "UPDATE project SET archived = 1 WHERE id = ?", arguments: [archivedID])
+            }
+
+            try await database.library.clearScanData()
+
+            #expect(try await database.library.bounces(projectID: liveID).isEmpty)
+            let kept = try await database.library.bounces(projectID: archivedID)
+            #expect(kept.count == 1)
+            #expect(kept[0].listeningCopyPath == "/listening/\(archivedID).m4a")
+            #expect(kept[0].lufsI == -9.5)
+        }
+    }
+
     @Test func pruningRemovesOnlyProjectsLeftOut() async throws {
         try await withTempDatabase { database in
             _ = try await database.library.save(fixtureScan())

@@ -233,6 +233,8 @@ For the archive step, list audio files under `Samples/` that no set in the proje
 ## 5. Backups (everyday snapshots)
 
 - **Destinations** are folders: external drive, network share, cloud sync folder. Store a bookmark and the path for each; show it as disconnected when the volume isn't mounted.
+  - **Where a destination may not be.** Shelf creates one `Shelf Backups/` folder inside a destination, so the folder may not be inside a library folder, inside a known project folder, inside Shelf's own Application Support folder, or nested with another destination in either direction. Otherwise Shelf writes into a tree it promises only to read (principle 2) and the next snapshot starts copying the object store into itself. `DestinationPolicy` decides this from paths alone, and a folder named `Shelf Backups` is pruned from every scan regardless, because a folder can become a library folder after a destination is already inside it.
+  - The kind is how the user filed the folder, not something Shelf detects — all three are plain folders (principle 6). It drives the card's icon and the preference for a local or network copy over a cloud one when restoring (§6).
 - **Snapshot engine:** content-addressed and de-duplicated, so identical files are stored once.
   - `dest/Shelf Backups/objects/ab/<sha256>` holds the file contents (write to a temp file, then rename).
   - `dest/Shelf Backups/snapshots/<project-id>/<timestamp>.json` is the manifest: project path, created time, and a list of `{relative path, sha256, size, mtime}`.
@@ -314,11 +316,23 @@ Behaviour:
 - `installed_plugin(format, name, maker, version, bundle_path, codes)`
 - `bounce(id, project_id, path, size, mtime, hash, duration, sample_rate, lufs_i, lufs_st_max, true_peak, lra, correlation, peaks_path, listening_copy_path)`
 - `note_pin(id, bounce_id, seconds, text)`
-- `destination(id, kind[external|network|cloud], name, path, bookmark, use_for_backups, use_for_archives)`
+- `destination(id, kind[external|network|cloud], name, path, bookmark, use_for_backups, use_for_archives, added_at, removed_at)`
 - `snapshot(id, project_id, destination_id, created_at, manifest_path, files, bytes_added, verified_at)`
 - `archive(id, project_id, zip_name, size, sha256, created_at, archive_txt)`, `archive_copy(archive_id, destination_id, path, verified_at, state)`
 - `soundcloud_upload(bounce_hash, track_id, permalink, secret_link, sharing, uploaded_at)`
 - `settings(key, value_json)`
+
+**Migrations are appended per feature, not per phase.** `v1-library` is Phase 1; `v2-destinations`
+adds only `destination`. The remaining tables arrive with the code that reads them, so no column is
+frozen before anything has used it. A shipped migration is never renamed, reordered or rewritten —
+`MigrationTests.migrationNamesAreStable` pins the list.
+
+**Removing a destination is a soft delete** (`removed_at`). `snapshot` and `archive_copy` both point
+at `destination`, and §3.7 keeps showing an archived project's copies and their last-verified dates
+for good, so a removed row has to stay readable instead of cascading a hole through the history. The
+unique index on `path` is partial (`WHERE removed_at IS NULL`), so a folder can be added again later.
+Removing a destination never touches the `Shelf Backups/` folder on disk; the user deletes that by
+hand if they want the space (principle 3).
 
 ---
 
@@ -354,6 +368,9 @@ Behaviour:
 - **"Time in Live" per project:** needs a reliable way to know which set is open (e.g. Live's window title via Accessibility, which requires permission). Optional; drop it if it's unreliable.
 - **Older Live versions** (10/11): confirm the `MasterTrack`, `RootNote` and old-style `RelativePath` element formats with a real older set.
 - **Plugin version detection** for "Older version" is best effort.
+- **Per-destination backup schedules.** The mockup's NAS card reads "Weekly · Sun 02:00" while §3.3's Backup rules panel and §5 describe one global schedule, and §9's `destination` has no schedule column. `v2-destinations` follows the spec and ships **global rules only**; the card text is treated as flavour. If per-destination schedules are wanted they are additive (nullable columns in a later migration), so nothing here forecloses them. **Confirm which is intended** — see issue #18.
+- **Retention's "forever".** Read literally: keep the last N daily and N weekly snapshots, and keep everything older indefinitely. Pruning therefore only ever removes objects orphaned by thinning the daily and weekly windows. Confirm before building the pruner (#23).
+- **`OriginalCrc` and the archive rewrite.** `OriginalFileSize` and `OriginalCrc` are left alone by collect (§6.2), so a rewritten `FileRef` keeps values describing the original file. That is deliberate and matches what Live itself writes.
 - **Integrated cloud syncing** (vendor APIs) is explicitly out of scope; destinations are folders.
 - Dropped on purpose: pinning, collections (tags cover it), play history, drive searching and relinking for samples.
 

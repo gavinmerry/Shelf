@@ -259,4 +259,23 @@ struct ProjectScannerTests {
             #expect(project.sets.map(\.name) == ["Project"])
         }
     }
+
+    /// `DestinationPolicy` refuses a destination inside a library folder, but a folder can become
+    /// a library folder after a destination is already there. The store is pruned whatever the
+    /// options say, so a scan never walks it and a snapshot never copies itself.
+    @Test func aBackupStoreIsNeverDescendedIntoWhateverTheOptionsSay() throws {
+        try withLibraryTemporaryFolder { temp in
+            try temp.makeFile("Project/Ableton Project Info/Project10_0_0.cfg")
+            try temp.makeFile("Project/Project.als")
+            try temp.makeFile("\(DestinationLayout.storeFolderName)/objects/ab/restored.als")
+            try temp.makeFile(
+                "\(DestinationLayout.storeFolderName)/Old Project/Ableton Project Info/Project10_0_0.cfg")
+            try temp.makeFile("\(DestinationLayout.storeFolderName)/Old Project/Old.als")
+
+            let projects = try ProjectScanner().scan(roots: [temp.url])
+
+            #expect(projects.map(\.name) == ["Project"])
+            #expect(projects.flatMap { $0.sets.map(\.name) } == ["Project"])
+        }
+    }
 }

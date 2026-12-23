@@ -236,25 +236,42 @@ public struct LibraryStore: Sendable {
 
     /// Removes projects whose folders a scan no longer finds. Destroys their user data, so this
     /// is never called from `save`: a project whose drive is unmounted must not lose its notes.
+    ///
+    /// Archived projects are exempt. After DESIGN.md §6.5 moves the original folder to the Bin, an
+    /// archived project's folder is *expected* to be absent — it is the one case where "the scan
+    /// cannot find it" means the feature worked, not that the project is gone.
     public func pruneProjects(keepingFolderPaths paths: [String]) async throws {
         try await pool.write { db in
             if paths.isEmpty {
-                try db.execute(sql: "DELETE FROM project")
+                try db.execute(sql: "DELETE FROM project WHERE archived = 0")
             } else {
                 let placeholders = databaseQuestionMarks(count: paths.count)
                 try db.execute(
-                    sql: "DELETE FROM project WHERE folder_path NOT IN (\(placeholders))",
+                    sql: """
+                        DELETE FROM project
+                        WHERE archived = 0 AND folder_path NOT IN (\(placeholders))
+                        """,
                     arguments: StatementArguments(paths))
             }
         }
     }
 
     /// Drops everything a scan can rebuild, keeping projects and their user data.
+    ///
+    /// An **archived** project's rows are not rebuildable, so they are kept. Once DESIGN.md §6.5
+    /// has moved the original folder to the Bin, no rescan can ever rediscover that project, and
+    /// its `bounce` rows are the only record of the listening copies, waveform peaks and loudness
+    /// that §6.5 promises survive archiving. Deleting them here would make Settings → Rebuild
+    /// library a one-click, irreversible loss of data the user was told was safe.
     public func clearScanData() async throws {
         try await pool.write { db in
-            try db.execute(sql: "UPDATE project SET current_set_id = NULL")
-            try db.execute(sql: "DELETE FROM set_file")
-            try db.execute(sql: "DELETE FROM bounce")
+            try db.execute(sql: "UPDATE project SET current_set_id = NULL WHERE archived = 0")
+            try db.execute(sql: """
+                DELETE FROM set_file WHERE project_id IN (SELECT id FROM project WHERE archived = 0)
+                """)
+            try db.execute(sql: """
+                DELETE FROM bounce WHERE project_id IN (SELECT id FROM project WHERE archived = 0)
+                """)
             try db.execute(sql: "DELETE FROM installed_plugin")
         }
     }

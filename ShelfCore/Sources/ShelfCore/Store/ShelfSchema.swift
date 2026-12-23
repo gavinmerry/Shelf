@@ -8,13 +8,27 @@ import GRDB
 /// To evolve the schema, append a new `registerMigration` below. `eraseDatabaseOnSchemaChange` is
 /// deliberately never set, not even in debug builds.
 public enum ShelfSchema {
-    /// Phase 1. Phases 2 and 3 add save_log, note_pin, destination, snapshot, archive,
-    /// archive_copy and soundcloud_upload as further migrations.
+    /// Phase 1: the library.
     public static let v1 = "v1-library"
+    /// Phase 2, first half: where backups and archives are written (DESIGN.md §5, §9).
+    ///
+    /// Deliberately only `destination`. A migration is appended per feature that ships, not one
+    /// speculative migration for the whole of Phase 2: `snapshot`, `save_log`, `archive` and
+    /// `archive_copy` are added by the migrations that come with the code using them, so no column
+    /// is frozen before anything has read it. Phase 3 still owes `note_pin` and `soundcloud_upload`.
+    public static let v2 = "v2-destinations"
+    /// Phase 2: the snapshot engine (DESIGN.md §5).
+    ///
+    /// `project_backup_identity` is deliberately **not** cascaded from `project`. A project row is
+    /// keyed by `folder_path` and the scan's upsert mints a new row when a folder moves, so hanging
+    /// snapshot history off `project.id` would orphan it on a rename and destroy it on a delete.
+    public static let v3 = "v3-snapshots"
 
     public static func migrator() -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
         registerV1(in: &migrator)
+        registerV2(in: &migrator)
+        registerV3(in: &migrator)
         return migrator
     }
 
@@ -166,6 +180,84 @@ public enum ShelfSchema {
             try db.create(table: "settings") { t in
                 t.primaryKey("key", .text)
                 t.column("value_json", .text).notNull()
+            }
+        }
+    }
+
+    private static func registerV2(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration(v2) { db in
+            // Removal is soft: `snapshot` and `archive_copy` will reference this table, and an
+            // archived project has to keep showing where its copies went and when they were last
+            // verified (DESIGN.md §3.7) even after the user stops backing up to that folder.
+            try db.create(table: "destination") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("kind", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("path", .text).notNull()
+                t.column("bookmark", .blob)
+                t.column("use_for_backups", .boolean).notNull().defaults(to: true)
+                t.column("use_for_archives", .boolean).notNull().defaults(to: true)
+                t.column("added_at", .datetime).notNull()
+                t.column("removed_at", .datetime)
+            }
+            // Partial, so a folder can be added again after being removed, while two live
+            // destinations can never share a path and therefore a `Shelf Backups/` store.
+            try db.execute(sql: """
+                CREATE UNIQUE INDEX destination_on_path_while_live
+                ON destination(path) WHERE removed_at IS NULL
+                """)
+            try db.create(
+                index: "destination_on_removed_at",
+                on: "destination",
+                columns: ["removed_at"])
+        }
+    }
+
+    private static func registerV3(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration(v3) { db in
+            // The durable name for "this project" as far as backups are concerned. No foreign key
+            // to `project`: the point of this table is to outlive that row.
+            try db.create(table: "project_backup_identity") { t in
+                t.primaryKey("backup_id", .text)
+                t.column("folder_path", .text).notNull().unique()
+                t.column("display_name", .text).notNull()
+                t.column("created_at", .datetime).notNull()
+            }
+
+            try db.create(table: "snapshot") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("backup_id", .text).notNull()
+                    .references("project_backup_identity", column: "backup_id", onDelete: .cascade)
+                // A destination the user removed is only soft-deleted, so this always resolves.
+                t.column("destination_id", .integer).notNull()
+                    .references("destination", column: "id")
+                t.column("created_at", .datetime).notNull()
+                /// Relative to the destination's `Shelf Backups/`, so moving the drive is harmless.
+                t.column("manifest_path", .text).notNull()
+                t.column("file_count", .integer).notNull().defaults(to: 0)
+                t.column("bytes_total", .integer).notNull().defaults(to: 0)
+                t.column("bytes_added", .integer).notNull().defaults(to: 0)
+                t.column("content_digest", .text).notNull()
+                t.column("verified_at", .datetime)
+                t.uniqueKey(["destination_id", "manifest_path"])
+            }
+            try db.create(
+                index: "snapshot_on_backup_id_created_at",
+                on: "snapshot",
+                columns: ["backup_id", "created_at"])
+
+            // Keyed by path: one row per file, replaced when size or mtime moves. Lives here
+            // rather than in a project folder (principle 2).
+            try db.create(table: "file_hash_cache") { t in
+                t.primaryKey("path", .text)
+                t.column("size", .integer).notNull()
+                t.column("mtime", .double).notNull()
+                t.column("sha256", .text).notNull()
+                t.column("hashed_at", .datetime).notNull()
+            }
+
+            try db.alter(table: "project") { t in
+                t.add(column: "backup_id", .text)
             }
         }
     }
