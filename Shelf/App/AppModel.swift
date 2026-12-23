@@ -29,6 +29,9 @@ final class AppModel {
     var searchText: String = ""
     /// The row highlighted in the library table, which drives the detail panel.
     var selectedProjectID: Int64?
+    /// Whether the user has asked for the detail panel on a window too narrow to keep it
+    /// beside the table. A wide window shows the panel whatever this says — see `LibraryLayout`.
+    var isDetailPanelRevealed = false
     /// Non-nil while the full project page is showing instead of the library table.
     private(set) var openProjectID: Int64?
 
@@ -325,6 +328,10 @@ final class AppModel {
 
     func show(_ tab: ShelfTab) {
         selectedTab = tab
+    }
+
+    func toggleDetailPanel() {
+        isDetailPanelRevealed.toggle()
     }
 
     // MARK: - Scanning

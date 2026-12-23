@@ -97,37 +97,23 @@ final class PersistenceUITests: ShelfUITestCase {
             "A restored to-do should still have its tick box")
     }
 
-    /// The star control is a single accessibility element that reports no value — `StarRating`
-    /// combines its children and SwiftUI does not surface its `accessibilityValue` — so a rating
-    /// cannot be read back through the interface by a test or by VoiceOver. The click is a real
-    /// one at the fifth star; the readback is from Shelf's own throwaway database, which is the
-    /// only place the number is visible. Assert through the UI once the control exposes a value.
+    /// Both halves of this go through the interface. The rating used to be read back out of
+    /// Shelf's own database, because the star control reported no value at all (#3); now that it
+    /// does, nothing here needs to know that the number is stored in SQLite.
     func testARatingSurvivesARelaunch() throws {
         try launchWithLibrary(projectNames: [project])
         selectRow(project)
         XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
 
-        let stars = detailPanel.descendants(matching: .any)
-            .matching(identifier: "Rating").firstMatch
-        XCTAssertTrue(stars.waitForExistence(timeout: 10), "The panel should offer a star rating")
-        // Retry rather than click once: on a loaded machine the panel can still be settling, and
-        // a hit on the fifth star is a small target. The condition is the stored rating itself.
-        let deadline = Date().addingTimeInterval(30)
-        repeat {
-            stars.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
-            if storedRatings()[project] == 5 { break }
-            Thread.sleep(forTimeInterval: 0.5)
-        } while Date() < deadline
-
-        XCTAssertEqual(
-            storedRatings()[project], 5,
-            "Clicking the fifth star should rate the project 5")
+        rateFiveStars()
 
         relaunch()
         XCTAssertTrue(row(project).waitForExistence(timeout: 60))
+        selectRow(project)
+        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
 
         XCTAssertEqual(
-            storedRatings()[project], 5,
+            ratingControl.value as? String, "5 out of 5",
             "The rating did not survive the relaunch")
     }
 

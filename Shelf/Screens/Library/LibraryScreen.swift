@@ -8,6 +8,7 @@ struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(BouncePlayer.self) private var player
     @Environment(BounceAnalysisStore.self) private var analysisStore
+    @Environment(\.shelfWindowWidth) private var windowWidth
 
     @State private var sortOrder = [KeyPathComparator(\LibraryRow.lastModified, order: .reverse)]
     @State private var dismissedBannerScanID: Date?
@@ -23,7 +24,7 @@ struct LibraryScreen: View {
             LibrarySidebar()
 
             VStack(spacing: 0) {
-                LibraryFilterBar()
+                LibraryFilterBar(showsDetailsToggle: layout.showsDetailsToggle)
                 Divider().overlay(ShelfColor.border)
 
                 if let banner = bannerSubject {
@@ -45,12 +46,22 @@ struct LibraryScreen: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            // Narrow: the panel floats over the trailing edge of the table instead of taking
+            // 400pt out of it. Squeezing the table again is the thing this is here to avoid.
+            .overlay(alignment: .trailing) {
+                if layout.showsPanelOverTheTable, let selected = selectedRow {
+                    LibraryDetailPanel(row: selected)
+                        .shadow(color: .black.opacity(0.45), radius: 16, x: -6, y: 0)
+                        .transition(.move(edge: .trailing))
+                }
+            }
 
-            if let selected = selectedRow {
+            if layout.showsPanelBesideTheTable, let selected = selectedRow {
                 LibraryDetailPanel(row: selected)
             }
         }
         .background(ShelfColor.background)
+        .animation(.easeOut(duration: 0.18), value: layout)
         .onChange(of: selection) { _, id in model.selectedProjectID = id }
         .task { if selection == nil { selection = rows.first?.id } }
         .task {
@@ -79,6 +90,10 @@ struct LibraryScreen: View {
                 player.play()
             }
         }
+    }
+
+    private var layout: LibraryLayout {
+        LibraryLayout(width: windowWidth, isPanelRevealed: model.isDetailPanelRevealed)
     }
 
     private var selectedRow: LibraryRow? {

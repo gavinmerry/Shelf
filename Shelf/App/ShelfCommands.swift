@@ -46,6 +46,14 @@ struct ShelfCommands: Commands {
 
             Divider()
 
+            // The only way to the detail panel that does not need a mouse. On a narrow window
+            // the panel is not on screen at all, so without this its notes, tags and rating
+            // would be keyboard-unreachable (#2).
+            Button("Show Details") { startup.model?.toggleDetailPanel() }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+
+            Divider()
+
             Button("Show Library File in Finder") {
                 if let path = startup.databasePath {
                     FolderPicker.revealInFinder(path)

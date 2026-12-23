@@ -81,6 +81,42 @@ extension ShelfUITestCase {
         try broken.write(to: set, atomically: true, encoding: .utf8)
     }
 
+    /// A second of quiet 44.1 kHz stereo, so the engine has something real to render. Generated
+    /// rather than committed: the fixture deliberately has no bounces, and binary test assets rot.
+    ///
+    /// `amplitude` is out of `Int16.max`. The default is quiet enough not to startle a developer
+    /// running the suite with speakers on; a test that wants visible peaks can ask for more.
+    func writeBounce(named name: String, intoProjectAt project: URL, amplitude: Double = 1_200) throws {
+        let sampleRate = 44_100
+        let frames = sampleRate
+        let channels = 2
+        let bitsPerSample = 16
+        let bytesPerFrame = channels * bitsPerSample / 8
+        let dataBytes = frames * bytesPerFrame
+
+        var wav = Data()
+        func append(_ string: String) { wav.append(contentsOf: Array(string.utf8)) }
+        func append32(_ value: Int) { withUnsafeBytes(of: UInt32(value).littleEndian) { wav.append(contentsOf: $0) } }
+        func append16(_ value: Int) { withUnsafeBytes(of: UInt16(value).littleEndian) { wav.append(contentsOf: $0) } }
+
+        append("RIFF"); append32(36 + dataBytes); append("WAVE")
+        append("fmt "); append32(16); append16(1); append16(channels)
+        append32(sampleRate); append32(sampleRate * bytesPerFrame)
+        append16(bytesPerFrame); append16(bitsPerSample)
+        append("data"); append32(dataBytes)
+
+        // A 220 Hz tone rather than silence, which can be optimised away.
+        for frame in 0..<frames {
+            let phase = 2 * Double.pi * 220 * Double(frame) / Double(sampleRate)
+            let value = Int16(sin(phase) * amplitude)
+            for _ in 0..<channels {
+                withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
+            }
+        }
+
+        try wav.write(to: project.appendingPathComponent(name))
+    }
+
     private func gunzippedXML(at url: URL) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/gunzip")
@@ -114,6 +150,12 @@ extension ShelfUITestCase {
     /// The detail panel for the selected row.
     var detailPanel: XCUIElement { app.scrollViews["Selected project"] }
 
+    /// The selected project's star rating. Found by its accessibility label rather than by
+    /// element type, which depends on how the control represents itself.
+    var ratingControl: XCUIElement {
+        detailPanel.descendants(matching: .any).matching(identifier: "Rating").firstMatch
+    }
+
     func row(_ name: String) -> XCUIElement { projectTable.staticTexts[name] }
 
     /// Clicks the row and waits until it is actually the selected one.
@@ -135,6 +177,29 @@ extension ShelfUITestCase {
         } while Date() < deadline
 
         XCTFail("Clicking the row for \(name) never selected it", file: file, line: line)
+    }
+
+    /// Clicks the fifth star of the selected project's rating, retrying against the value the
+    /// control reports.
+    ///
+    /// One click is not always enough: on a loaded machine the panel can still be settling, and
+    /// the fifth star is a small target at the right-hand end of a short control. Retrying
+    /// against the real condition is deterministic, where a longer sleep only hides the race.
+    func rateFiveStars(file: StaticString = #filePath, line: UInt = #line) {
+        let stars = ratingControl
+        XCTAssertTrue(
+            stars.waitForExistence(timeout: 10),
+            "The panel should offer a star rating", file: file, line: line)
+
+        let deadline = Date().addingTimeInterval(30)
+        repeat {
+            stars.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
+            if stars.value as? String == "5 out of 5" { return }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+
+        XCTFail(
+            "Clicking the fifth star never rated the project five", file: file, line: line)
     }
 
     /// True when the row carrying this name is the selected one.
@@ -190,39 +255,6 @@ extension ShelfUITestCase {
             usleep(200_000)
         } while Date() < deadline
         XCTFail(description, file: file, line: line)
-    }
-}
-
-// MARK: - Reading what the app stored
-
-@MainActor
-extension ShelfUITestCase {
-    /// Star ratings by project name, read from the app's own throwaway database.
-    ///
-    /// The star control is one accessibility element with no value (`StarRating` combines its
-    /// children), so a rating cannot be read back through the interface at all — see the
-    /// accessibility note in `PersistenceUITests`.
-    func storedRatings() -> [String: Int] {
-        let rows = query("select display_name, coalesce(rating, -1) from project;")
-        return rows.reduce(into: [:]) { result, row in
-            let parts = row.components(separatedBy: "|")
-            guard parts.count == 2, let rating = Int(parts[1]), rating >= 0 else { return }
-            result[parts[0]] = rating
-        }
-    }
-
-    private func query(_ sql: String) -> [String] {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
-        process.arguments = ["-readonly", databaseURL.path, sql]
-        let output = Pipe()
-        process.standardOutput = output
-        guard (try? process.run()) != nil else { return [] }
-        let data = (try? output.fileHandleForReading.readToEnd()) ?? Data()
-        process.waitUntilExit()
-        return (String(data: data, encoding: .utf8) ?? "")
-            .split(separator: "\n")
-            .map(String.init)
     }
 }
 
