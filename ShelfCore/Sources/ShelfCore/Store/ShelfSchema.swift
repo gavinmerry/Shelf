@@ -36,6 +36,10 @@ public enum ShelfSchema {
     /// `folder_path`, so leaving a vanished path there would let a new project exported to the
     /// same place merge into the archived project's row and inherit its notes (GitHub #38).
     public static let v5 = "v5-archive"
+    /// Phase 3: timestamped notes on a bounce's waveform (DESIGN.md §7, §9).
+    public static let v6 = "v6-note-pins"
+    /// Phase 3: what has been uploaded to SoundCloud (DESIGN.md §8, §9).
+    public static let v7 = "v7-soundcloud"
 
     public static func migrator() -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -44,6 +48,8 @@ public enum ShelfSchema {
         registerV3(in: &migrator)
         registerV4(in: &migrator)
         registerV5(in: &migrator)
+        registerV6(in: &migrator)
+        registerV7(in: &migrator)
         return migrator
     }
 
@@ -340,6 +346,46 @@ public enum ShelfSchema {
                 t.column("message", .text)
                 t.uniqueKey(["archive_id", "destination_id"])
             }
+        }
+    }
+
+    private static func registerV6(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration(v6) { db in
+            // A pin belongs to a bounce, not to a project: the note "the vocal is late here" is
+            // about one mix at one moment, and carrying it to the next bounce would put it at a
+            // timestamp that means something else.
+            try db.create(table: "note_pin") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("bounce_id", .integer).notNull()
+                    .references("bounce", column: "id", onDelete: .cascade)
+                t.column("seconds", .double).notNull()
+                t.column("text", .text).notNull()
+                t.column("created_at", .datetime).notNull()
+            }
+            try db.create(
+                index: "note_pin_on_bounce_id_seconds",
+                on: "note_pin",
+                columns: ["bounce_id", "seconds"])
+        }
+    }
+
+    private static func registerV7(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration(v7) { db in
+            // Keyed by the bounce's **content hash**, not by its row id, so §8's "warn before
+            // uploading a bounce whose hash is already uploaded" survives the file being renamed,
+            // moved, re-scanned into a new row, or exported again byte-for-byte identical.
+            try db.create(table: "soundcloud_upload") { t in
+                t.primaryKey("bounce_hash", .text)
+                t.column("track_id", .integer).notNull()
+                t.column("permalink", .text)
+                t.column("secret_link", .text)
+                t.column("sharing", .text).notNull()
+                t.column("uploaded_at", .datetime).notNull()
+            }
+            try db.create(
+                index: "soundcloud_upload_on_track_id",
+                on: "soundcloud_upload",
+                columns: ["track_id"])
         }
     }
 }

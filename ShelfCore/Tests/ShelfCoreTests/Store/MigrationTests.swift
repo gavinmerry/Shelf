@@ -17,22 +17,29 @@ struct MigrationTests {
                 "library_folder", "project", "tag", "todo", "set_file", "sample_ref",
                 "plugin_use", "installed_plugin", "bounce", "settings",
                 "destination",
-                "project_backup_identity", "snapshot", "file_hash_cache", "save_log", "archive", "archive_copy",
+                "project_backup_identity", "snapshot", "file_hash_cache", "save_log", "archive", "archive_copy", "note_pin", "soundcloud_upload",
             ] {
                 #expect(tables.contains(expected), "missing table \(expected)")
             }
         }
     }
 
-    @Test func tablesNoMigrationHasBuiltYetAreNotThere() async throws {
+    /// This test used to list the tables no migration had built yet, shrinking as each phase
+    /// landed. Every table DESIGN.md §9 names now exists, so it asserts the whole of §9 instead —
+    /// which is the thing actually worth pinning: a table quietly dropped from a migration during
+    /// a refactor would otherwise only surface when something tried to read it.
+    @Test func everyTableTheSpecNamesExists() async throws {
         try await withTempDatabase { database in
             let tables = try await database.read { db in
                 try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type = 'table'")
             }
-            // `destination` moved out of this list in v2, `snapshot` in v3. The rest arrive with
-            // the code that uses them, so each stays here until its own migration ships.
-            for later in ["soundcloud_upload", "note_pin"] {
-                #expect(!tables.contains(later))
+            for named in [
+                "library_folder", "project", "tag", "todo", "set_file", "save_log", "sample_ref",
+                "plugin_use", "installed_plugin", "bounce", "note_pin", "destination",
+                "project_backup_identity", "snapshot", "file_hash_cache", "archive",
+                "archive_copy", "soundcloud_upload", "settings",
+            ] {
+                #expect(tables.contains(named), "DESIGN.md §9 names \(named) and it is not there")
             }
         }
     }
@@ -128,12 +135,14 @@ struct MigrationTests {
     /// Pins both the names and their order. A shipped migration is never renamed or reordered:
     /// the database identifies what it has applied by these strings.
     @Test func migrationNamesAreStable() {
-        #expect(ShelfSchema.migrationNames == [ShelfSchema.v1, ShelfSchema.v2, ShelfSchema.v3, ShelfSchema.v4, ShelfSchema.v5])
+        #expect(ShelfSchema.migrationNames == [ShelfSchema.v1, ShelfSchema.v2, ShelfSchema.v3, ShelfSchema.v4, ShelfSchema.v5, ShelfSchema.v6, ShelfSchema.v7])
         #expect(ShelfSchema.v1 == "v1-library")
         #expect(ShelfSchema.v2 == "v2-destinations")
         #expect(ShelfSchema.v3 == "v3-snapshots")
         #expect(ShelfSchema.v4 == "v4-save-log")
         #expect(ShelfSchema.v5 == "v5-archive")
+        #expect(ShelfSchema.v6 == "v6-note-pins")
+        #expect(ShelfSchema.v7 == "v7-soundcloud")
     }
 
     @Test func foreignKeysAreEnabled() async throws {

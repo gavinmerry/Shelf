@@ -299,6 +299,13 @@ Facts checked December 2026 (re-check the docs during the build):
 - **Registering the API app requires a SoundCloud Artist Pro subscription.** The user has one.
 - **To confirm in the build:** how to get the private track's **secret link** from the API (the response or a follow-up call), so "Copy secret link" works.
 
+**Re-checked against the published API documentation on 2026-12-23.** Four details differ from what the shape of the flow would suggest, and all four are now pinned by tests:
+- **The token exchange requires `client_secret` as well as the PKCE verifier.** A standard OAuth 2.1 public client sends no secret — PKCE exists so it does not have to. SoundCloud requires both, so Shelf has to hold one. Acceptable for a tool one producer runs on their own Mac (it sits in the Keychain beside the tokens); it would not be if Shelf were distributed.
+- **API requests use `Authorization: OAuth <token>`, not `Bearer`.**
+- **Refresh tokens are single use.** Each refresh returns a new one; a client that keeps the old one is locked out. Access tokens last about an hour.
+- **`track[sharing]` defaults to `public`.** Shelf always sends it explicitly — relying on a remote default to stay what it is today would be a poor way to keep an unreleased mix off the internet.
+- Endpoints: `https://secure.soundcloud.com/authorize`, `https://secure.soundcloud.com/oauth/token`, `POST https://api.soundcloud.com/tracks` with `track[...]` multipart field names.
+
 Behaviour:
 - Settings → Connected accounts: connect/disconnect, default privacy (Private), title template `{project} ({bounce})`, optionally put BPM, key and tags in the description, offer to upload new bounces, warn before uploading a bounce whose hash is already uploaded.
 - Project page strip: upload state per bounce (with upload progress), **Copy secret link**, **Open on SoundCloud**.
@@ -319,7 +326,7 @@ Behaviour:
 - `plugin_use(set_id, format, name, maker, uid_or_codes, count, track_names_json)`
 - `installed_plugin(format, name, maker, version, bundle_path, codes)`
 - `bounce(id, project_id, path, size, mtime, hash, duration, sample_rate, lufs_i, lufs_st_max, true_peak, lra, correlation, peaks_path, listening_copy_path)`
-- `note_pin(id, bounce_id, seconds, text)`
+- `note_pin(id, bounce_id, seconds, text, created_at)` — a pin belongs to a **bounce**, not a project: "the vocal is late here" is about one mix at one moment, and carrying it to the next bounce would point it at a timestamp that means something else.
 - `destination(id, kind[external|network|cloud], name, path, bookmark, use_for_backups, use_for_archives, added_at, removed_at)`
 - `project_backup_identity(backup_id, folder_path, display_name, created_at)`
 - `snapshot(id, backup_id, destination_id, created_at, manifest_path, file_count, bytes_total, bytes_added, content_digest, verified_at)`
@@ -381,7 +388,7 @@ hand if they want the space (principle 3).
 ## 11. Open questions / later
 
 - ~~**Scale index table** for `ScaleInformation/Name` in Live 12~~ — **answered**, see 4.3. Still unconfirmed: a round-trip (save a set in a known scale and check the index) and what the field holds for a user-defined scale.
-- **SoundCloud secret link** retrieval (8).
+- **SoundCloud secret link** retrieval (8) — **partly answered**. The documentation confirms a `secret_token` exists and is what unlocks a private track, and that the share link is the permalink with the token appended. It does **not** say whether the token comes back on the upload response. Shelf reads it from the response when present and falls back to a follow-up `GET /tracks/{id}`; which of the two actually happens needs one real upload to settle. This is the last thing in Phase 3 that cannot be answered without credentials.
 - **`OriginalCrc` is not a CRC-32.** It is an unidentified 16-bit value that doesn't match the standard CRC-16 variants, so relink-by-CRC is not implementable today. Treat it as opaque — only useful for comparing two FileRefs to each other.
 - **Untested by the fixture**, and needed before trusting the parser on the real library: grouped tracks (`GroupTrack` / non `-1` `TrackGroupId`), frozen tracks and comped takes, a plugin nested inside a rack, VST2 plugins, and Core Library / Pack samples (`RelativePathType` 1, 5 and 7 were only seen on non-sample FileRefs).
 - **"Time in Live" per project:** needs a reliable way to know which set is open (e.g. Live's window title via Accessibility, which requires permission). Optional; drop it if it's unreliable.
