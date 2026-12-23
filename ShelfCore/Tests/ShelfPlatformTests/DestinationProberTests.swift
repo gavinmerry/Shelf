@@ -239,4 +239,43 @@ struct DestinationProberTests {
 
         #expect(try TreeFingerprint.read(folder).differences(from: before).isEmpty)
     }
+    // MARK: - The timeout has to survive a busy Mac (GitHub #62)
+
+    /// The property the timeout exists for: answer on time when the machine is loaded, not only
+    /// when it is idle.
+    ///
+    /// Both the probe's work and its deadline used to go to `DispatchQueue.global(qos: .utility)`.
+    /// Saturate that pool and neither runs — the work is not scheduled *and neither is the rescue*
+    /// — so the probe reported `timedOut` for a folder that was local, present and writable all
+    /// along. CI showed 278 seconds against a 60-second timeout before this was fixed.
+    ///
+    /// **Deliberately small and short.** Flooding the shared pool starves every other suite
+    /// running in parallel, which is the very problem being fixed, so the window is kept to about
+    /// two seconds: long enough to outlast a one-second probe timeout, short enough to be a blip.
+    /// Against the old implementation the deadline could not fire until the flood cleared and was
+    /// overdue by then, so this fails; against a dedicated thread and an independent timer it
+    /// answers immediately.
+    @Test("A probe still answers while the utility pool is saturated", .timeLimit(.minutes(1)))
+    func aSaturatedUtilityPoolDoesNotFakeATimeout() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        // Self-releasing rather than semaphore-gated: against the old implementation the probe
+        // never returns, so a `defer`-ed signal would never run and this would deadlock instead
+        // of failing.
+        for _ in 0..<64 {
+            DispatchQueue.global(qos: .utility).async { Thread.sleep(forTimeInterval: 2) }
+        }
+
+        let probe = await DestinationProber(timeout: 1).probe(path: folder.path, now: now)
+
+        #expect(!probe.timedOut, "The probe timed out on a local folder because the pool was busy")
+        #expect(probe.folderExists)
+        #expect(probe.isWritable)
+        #expect(
+            DestinationStatusRules.classify(record: record(path: folder.path), probe: probe)
+                == .connected,
+            "A busy Mac must not make a healthy destination read as disconnected")
+    }
+
 }

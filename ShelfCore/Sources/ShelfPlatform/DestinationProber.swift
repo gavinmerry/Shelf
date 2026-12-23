@@ -156,26 +156,63 @@ public struct DestinationProber: Sendable {
 
     // MARK: - Giving up on a hung mount
 
-    /// Runs `work` on a background queue and returns `nil` if it has not finished by `timeout`.
+    /// Runs `work` on its own thread and returns `nil` if it has not finished by `timeout`.
     ///
     /// Not a `TaskGroup` racing a `Task.sleep`: `withTaskGroup` does not return until every child
     /// task has finished, so a child blocked in `stat(2)` would hold the caller for exactly as long
-    /// as the hang the timeout exists to escape. A queue plus a one-shot resume lets the caller walk
-    /// away at the deadline and leaves the stuck thread to finish in its own time — one parked
-    /// thread per unreachable destination, which is the price of a file system API with no
-    /// cancellable `stat`.
+    /// as the hang the timeout exists to escape. A one-shot resume lets the caller walk away at the
+    /// deadline and leaves the stuck thread to finish in its own time — one parked thread per
+    /// unreachable destination, which is the price of a file system API with no cancellable `stat`.
+    ///
+    /// **A dedicated thread, and a deadline that cannot queue behind it** (GitHub #62). Both used
+    /// to go to `DispatchQueue.global(qos: .utility)`, which made the timeout worthless in the one
+    /// situation it exists for: when that pool is saturated, the work is not scheduled *and
+    /// neither is the deadline meant to rescue it*. CI demonstrated the result — a probe of a
+    /// local, present, writable temp folder reported `timedOut` after **278 seconds** against a
+    /// 60-second timeout, because both items sat unscheduled behind a busy pool. The shipping
+    /// 3-second default guaranteed nothing, and the visible effect is a healthy drive reading as
+    /// *disconnected* on Backups & health.
+    ///
+    /// A `Thread` is not drawn from a pool, so the work starts immediately however loaded the Mac
+    /// is; the deadline goes on a `DispatchSourceTimer` of its own so it fires on time regardless
+    /// of what the work is doing. Costly per probe, which is fine: a destination is probed once
+    /// per screen refresh, not per frame.
     private static func gather<T: Sendable>(
         timeout: TimeInterval,
         _ work: @escaping @Sendable () -> T
     ) async -> T? {
         let gate = OneShot<T>()
         return await withCheckedContinuation { continuation in
-            // Attached before either dispatch, so `finish` can never arrive before there is
+            // Attached before either side starts, so `finish` can never arrive before there is
             // something to resume.
             gate.attach(continuation)
-            let queue = DispatchQueue.global(qos: .utility)
-            queue.async { gate.finish(work()) }
-            queue.asyncAfter(deadline: .now() + max(0, timeout)) { gate.finish(nil) }
+
+            let deadline = DispatchSource.makeTimerSource(
+                queue: DispatchQueue(label: "shelf.destination-probe.deadline", qos: .userInitiated))
+            deadline.schedule(deadline: .now() + max(0, timeout))
+            deadline.setEventHandler {
+                gate.finish(nil)
+                deadline.cancel()
+            }
+            // Held by the handler's own closure until it fires or the work cancels it; a timer
+            // source that goes out of scope stops.
+            deadline.activate()
+
+            let thread = Thread {
+                let value = work()
+                // Cancel first: the gate is one-shot, so the only thing left to do is stop the
+                // timer from keeping a thread alive for a probe that has already answered.
+                deadline.cancel()
+                gate.finish(value)
+            }
+            thread.name = "shelf.destination-probe"
+            thread.qualityOfService = .userInitiated
+            // The default stack, deliberately. Shrinking it looked like a cheap saving for a
+            // thread that only calls `stat` — but these go through Foundation and CoreFoundation,
+            // which need far more than a token stack, and the thread died without ever resuming
+            // the continuation. A parked thread's stack is virtual anyway: untouched pages cost
+            // address space, not memory.
+            thread.start()
         }
     }
 }
