@@ -107,7 +107,7 @@ struct ProjectTodoPanel: View {
                 minHeight: 84)
             .onChange(of: notesText) { _, value in
                 guard loadedProjectID == projectID else { return }
-                Task { await model.setNotes(value, projectID: projectID) }
+                model.scheduleNotesSave(value, projectID: projectID)
             }
         }
     }
