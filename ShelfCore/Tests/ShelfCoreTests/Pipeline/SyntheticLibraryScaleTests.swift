@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
@@ -40,7 +41,7 @@ struct SyntheticLibraryScaleTests {
                 ProjectLayout.projectInfoFolderName, isDirectory: true),
             withIntermediateDirectories: true)
         try fileManager.copyItem(
-            at: LibraryFixtures.triplePoint
+            at: ShelfFixtures.triplePoint
                 .appendingPathComponent("Triple Point - UKG Idea 2.als"),
             to: folder.appendingPathComponent("\(name).als"))
     }
