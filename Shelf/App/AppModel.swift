@@ -59,6 +59,9 @@ final class AppModel {
 
     private var scanTask: Task<Void, Never>?
     private var projectRefreshTask: Task<Void, Never>?
+    /// The newest note text per project, waiting to be written. See `scheduleNotesSave`.
+    private var pendingNotes: [Int64: String] = [:]
+    private var notesDrain: Task<Void, Never>?
     private var pluginTask: Task<Void, Never>?
     private var sweepTask: Task<Void, Never>?
     private var pendingProjectRefreshes: Set<String> = []
@@ -122,6 +125,8 @@ final class AppModel {
 
     /// Call at quit so the next launch can replay what changed in the meantime.
     func shutDown() async {
+        // Before anything else: a note typed a moment ago must not be lost to the quit.
+        await flushPendingNotes()
         scanTask?.cancel()
         sweepTask?.cancel()
         sweepTask = nil
@@ -574,6 +579,32 @@ final class AppModel {
         } apply: { summary in
             summary.project.notes = notes
         }
+    }
+
+    /// What a notes field should call as the user types.
+    ///
+    /// `onChange` fires once per keystroke, and spawning an unordered `Task` per keystroke means
+    /// the write for "…dro" can land *after* the write for "…drop": last to land wins rather than
+    /// last typed, and the note is silently truncated. A UI test caught exactly that.
+    ///
+    /// This coalesces instead. The latest text per project is held, and one drain task writes
+    /// them one at a time, so the value that reaches the database is always the newest and the
+    /// writes never overlap. Deliberately not a debounce: there is no delay to lose if the app
+    /// quits a moment after the last keystroke.
+    func scheduleNotesSave(_ notes: String, projectID: Int64) {
+        pendingNotes[projectID] = notes
+        guard notesDrain == nil else { return }
+        notesDrain = Task { @MainActor [weak self] in
+            defer { self?.notesDrain = nil }
+            while let next = self?.pendingNotes.popFirst() {
+                await self?.setNotes(next.value, projectID: next.key)
+            }
+        }
+    }
+
+    /// Waits for any in-flight notes write. Worth calling before the app goes away.
+    func flushPendingNotes() async {
+        await notesDrain?.value
     }
 
     func addTag(_ tag: String, projectID: Int64) async {

@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The Settings groups DESIGN.md §3.5 lists, minus **Connected accounts**: SoundCloud is
-/// Phase 3 and has nothing behind it, so the group is absent rather than shown empty.
+/// The Settings groups DESIGN.md §3.5 lists.
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     case libraryFolders
     case bouncesAndAudio
     case statusesAndTags
     case abletonLive
+    case connectedAccounts
     case dataAndPrivacy
 
     var id: String { rawValue }
@@ -17,6 +17,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .bouncesAndAudio: "Bounces & audio"
         case .statusesAndTags: "Statuses & tags"
         case .abletonLive: "Ableton Live"
+        case .connectedAccounts: "Connected accounts"
         case .dataAndPrivacy: "Data & privacy"
         }
     }
@@ -27,6 +28,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .bouncesAndAudio: "waveform"
         case .statusesAndTags: "tag"
         case .abletonLive: "music.note.house"
+        case .connectedAccounts: "link"
         case .dataAndPrivacy: "lock.shield"
         }
     }

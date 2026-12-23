@@ -21,6 +21,7 @@ struct BounceMeterPanel: View {
             LevelMeterBars(levels: levels, barWidth: 8, height: 110, spacing: 4)
             LazyVGrid(columns: columns, alignment: .leading, spacing: ShelfMetrics.Padding.inset) {
                 integrated
+                momentary
                 shortTerm
                 truePeak
                 loudnessRange
@@ -36,6 +37,19 @@ struct BounceMeterPanel: View {
             label: "Integrated",
             value: PlayerReadoutFormat.lufs(loudness?.integratedLUFS))
         .help("Integrated loudness of the whole file, gated to EBU R128.")
+    }
+
+    /// DESIGN.md §7 asks for momentary as well as short-term. The analyser has produced it since
+    /// Phase 1 and nothing showed it: momentary is the 400 ms window, so it is the one that moves
+    /// with the music rather than averaging it away.
+    private var momentary: some View {
+        ShelfReadout(
+            label: "Momentary",
+            value: PlayerReadoutFormat.lufs(
+                levels.isLive ? levels.momentaryLUFS : loudness?.momentaryMaxLUFS))
+        .help(levels.isLive
+            ? "Momentary loudness over the last 400 milliseconds."
+            : "The file\(ShelfGlyph.apostrophe)s highest momentary loudness.")
     }
 
     private var shortTerm: some View {

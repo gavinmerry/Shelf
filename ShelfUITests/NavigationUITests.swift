@@ -1,8 +1,11 @@
 import XCTest
 
-/// Top-level navigation and the honesty of the screens behind it: Backups & health and Archive
-/// are Phase 2 (DESIGN.md §10) and say so instead of showing empty or invented content, and the
-/// actions they would need stay switched off.
+/// Top-level navigation and the honesty of the screens behind it.
+///
+/// Backups & health and Archive are real screens since Phase 2. What is checked here is that an
+/// untouched library shows them **empty and saying so** rather than populated with invented rows —
+/// a backup timeline with plausible history for a project that has never been backed up would be
+/// the worst thing either screen could do.
 @MainActor
 final class NavigationUITests: ShelfUITestCase {
     func testEverySectionButtonShowsItsOwnScreen() {
@@ -15,7 +18,8 @@ final class NavigationUITests: ShelfUITestCase {
 
         app.buttons["Backups & health"].click()
         XCTAssertTrue(
-            app.staticTexts["Backups & health arrive in Phase 2"].waitForExistence(timeout: 15))
+            app.staticTexts["Backup destinations"].waitForExistence(timeout: 15),
+            "Backups & health should show the destinations panel")
         XCTAssertTrue(app.buttons["Backups & health"].isSelected)
 
         app.buttons["Plugins"].click()
@@ -28,7 +32,9 @@ final class NavigationUITests: ShelfUITestCase {
             "The Library screen should be gone, not just covered")
 
         app.buttons["Archive"].click()
-        XCTAssertTrue(app.staticTexts["Archive arrives in Phase 2"].waitForExistence(timeout: 15))
+        XCTAssertTrue(
+            app.staticTexts["Ready to archive"].waitForExistence(timeout: 15),
+            "Archive should show the ready-to-archive queue")
         XCTAssertTrue(app.buttons["Archive"].isSelected)
 
         app.buttons["Settings"].click()
@@ -40,22 +46,24 @@ final class NavigationUITests: ShelfUITestCase {
         XCTAssertTrue(app.buttons["Library"].isSelected)
     }
 
-    func testBackupsAndArchiveSayWhatTheyWillHoldRatherThanShowingNothing() {
+    /// An untouched library must not be shown a history it does not have.
+    func testBackupsAndArchiveSayTheyAreEmptyRatherThanInventingContent() {
         waitForLaunch()
 
         app.buttons["Backups & health"].click()
+        XCTAssertTrue(app.staticTexts["Backup destinations"].waitForExistence(timeout: 15))
         XCTAssertTrue(
-            app.staticTexts["Backups & health arrive in Phase 2"].waitForExistence(timeout: 15))
+            text(containing: "No destination yet").exists,
+            "With no destination the panel should say so, not show a card")
         XCTAssertTrue(
-            text(containing: "Nothing is copied anywhere yet: Shelf only reads your projects today.")
-                .exists,
-            "The Phase 2 message should say plainly that nothing is copied yet")
+            text(containing: "Nothing has been copied anywhere yet.").exists,
+            "The snapshot timeline must not invent rows for a project never backed up")
 
         app.buttons["Archive"].click()
-        XCTAssertTrue(app.staticTexts["Archive arrives in Phase 2"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Ready to archive"].waitForExistence(timeout: 15))
         XCTAssertTrue(
-            text(containing: "No project has been archived, and no set has been rewritten.").exists,
-            "The Phase 2 message should say plainly that no set has been rewritten")
+            text(containing: "Nothing has been archived yet.").exists,
+            "The archived list should say it is empty rather than showing nothing at all")
     }
 
     func testTheToolbarBackUpButtonIsPresentButSwitchedOff() throws {
@@ -64,7 +72,7 @@ final class NavigationUITests: ShelfUITestCase {
 
         let backUp = app.buttons["Back up"]
         XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should still show Back up")
-        XCTAssertFalse(backUp.isEnabled, "Back up must stay disabled until Phase 2 builds it")
+        XCTAssertFalse(backUp.isEnabled, "Back up stays disabled until the toolbar is wired to the snapshot engine (#48)")
     }
 
     func testTheProjectPageBackUpAndArchiveButtonsArePresentButSwitchedOff() throws {
@@ -79,8 +87,8 @@ final class NavigationUITests: ShelfUITestCase {
         let archive = app.buttons["Archive\(ellipsis)"]
         XCTAssertTrue(backUpNow.waitForExistence(timeout: 15), "The project page should show Back up now")
         XCTAssertTrue(archive.exists, "The project page should show Archive…")
-        XCTAssertFalse(backUpNow.isEnabled, "Back up now must stay disabled until Phase 2")
-        XCTAssertFalse(archive.isEnabled, "Archive… must stay disabled until Phase 2")
+        XCTAssertFalse(backUpNow.isEnabled, "Back up now stays disabled until the project page is wired to the engine (#48)")
+        XCTAssertFalse(archive.isEnabled, "Archive… stays disabled until the project page hands off to the Archive screen (#48)")
         XCTAssertTrue(
             app.buttons["Show in Finder"].isEnabled,
             "The actions that do work should still be live, so disabled means disabled")

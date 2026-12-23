@@ -7,7 +7,7 @@ import SwiftUI
 /// macOS has a strong convention, and `Toggle`, `Picker` and `LabeledContent` give keyboard
 /// focus, VoiceOver and the right control metrics for free.
 ///
-/// Only the Phase 1 groups are here. Connected accounts (SoundCloud) is Phase 3 and absent.
+/// Connected accounts (SoundCloud) arrived in Phase 3; the rest are Phase 1.
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
 
@@ -60,6 +60,8 @@ struct SettingsScreen: View {
             StatusesTagsSettings()
         case .abletonLive:
             AbletonLiveSettings()
+        case .connectedAccounts:
+            ConnectedAccountsSettings(database: model.database)
         case .dataAndPrivacy:
             DataPrivacySettings()
         }

@@ -12,4 +12,6 @@ public enum ShelfStoreError: Error, Equatable, Sendable {
     case destinationPathInUse(path: String)
     case unknownBackupIdentity(backupID: String)
     case unknownSnapshot(id: Int64)
+    case unknownNotePin(id: Int64)
+    case unknownSoundCloudUpload(bounceHash: String)
 }

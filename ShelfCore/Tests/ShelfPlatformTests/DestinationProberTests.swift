@@ -160,11 +160,23 @@ struct DestinationProberTests {
 
     // MARK: - The real file system
 
+    /// The real prober, with a timeout generous enough to survive a loaded machine.
+    ///
+    /// The shipping default is 3 seconds, which is right on a Mac: long enough for a sleeping
+    /// drive to spin up, short enough that a card does not sit there looking stuck. It is not
+    /// right *here*. Swift Testing runs suites in parallel and the probe's work is dispatched to
+    /// a GCD queue, so on a contended CI runner the work item can wait longer than the timeout
+    /// before it is ever scheduled — which CI demonstrated, failing this test while the prober
+    /// behaved correctly. These tests are about what the probe reports, not how quickly.
+    private func realProber() -> DestinationProber {
+        DestinationProber(timeout: 60)
+    }
+
     @Test func aRealFolderOnARealVolumeIsConnected() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        let probe = await DestinationProber().probe(path: folder.path, now: now)
+        let probe = await realProber().probe(path: folder.path, now: now)
 
         #expect(probe.folderExists)
         #expect(probe.isDirectory)
@@ -183,7 +195,7 @@ struct DestinationProberTests {
         let absent = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("shelf-absent-\(UUID().uuidString)", isDirectory: true)
 
-        let probe = await DestinationProber().probe(path: absent.path, now: now)
+        let probe = await realProber().probe(path: absent.path, now: now)
 
         #expect(probe.volumeIsMounted)
         #expect(!probe.folderExists)
@@ -204,7 +216,7 @@ struct DestinationProberTests {
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
 
-        let probe = await DestinationProber().probe(path: folder.path, now: now)
+        let probe = await realProber().probe(path: folder.path, now: now)
 
         #expect(probe.folderExists)
         #expect(probe.isDirectory)
@@ -221,7 +233,7 @@ struct DestinationProberTests {
         try Data("kept".utf8).write(to: folder.appendingPathComponent("existing.txt"))
         let before = try snapshotOfFolder(folder)
 
-        _ = await DestinationProber().probe(path: folder.path, now: now)
+        _ = await realProber().probe(path: folder.path, now: now)
 
         #expect(try snapshotOfFolder(folder) == before)
     }

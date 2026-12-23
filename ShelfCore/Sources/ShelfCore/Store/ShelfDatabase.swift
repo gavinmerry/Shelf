@@ -25,6 +25,8 @@ public final class ShelfDatabase: Sendable {
     public var destinations: DestinationStore { DestinationStore(database: self) }
     public var snapshots: SnapshotStore { SnapshotStore(database: self) }
     public var archives: ArchiveStore { ArchiveStore(database: self) }
+    public var notePins: NotePinStore { NotePinStore(database: self) }
+    public var soundCloud: SoundCloudUploadStore { SoundCloudUploadStore(database: self) }
 
     /// Opens (creating if needed) the database at `fileURL` and migrates it to the current schema.
     public init(

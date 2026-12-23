@@ -121,7 +121,7 @@ struct LibraryDetailPanel: View {
             ShelfTextArea(text: $notes, prompt: "What needs doing in this project?")
                 .onChange(of: notes) { _, value in
                     guard loadedNotesFor == row.id else { return }
-                    Task { await model.setNotes(value, projectID: row.id) }
+                    model.scheduleNotesSave(value, projectID: row.id)
                 }
         }
     }

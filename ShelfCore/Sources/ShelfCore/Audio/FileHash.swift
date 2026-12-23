@@ -80,8 +80,28 @@ public struct SHA256Hasher: Sendable {
         }
     }
 
+    /// The raw 32-byte digest.
+    ///
+    /// PKCE needs the bytes rather than the hex: the code challenge is base64url of the digest,
+    /// and base64-encoding the hex string would produce a 64-byte input and the wrong challenge.
+    public func finalize() -> [UInt8] {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(32)
+        for word in finalizeWords() {
+            bytes.append(UInt8(truncatingIfNeeded: word >> 24))
+            bytes.append(UInt8(truncatingIfNeeded: word >> 16))
+            bytes.append(UInt8(truncatingIfNeeded: word >> 8))
+            bytes.append(UInt8(truncatingIfNeeded: word))
+        }
+        return bytes
+    }
+
     /// Non-mutating so it can be called more than once: the padding is applied to copies.
     public func finalizeHex() -> String {
+        finalizeWords().map { String(format: "%08x", $0) }.joined()
+    }
+
+    private func finalizeWords() -> [UInt32] {
         var tail = pending
         let bitCount = byteCount &* 8
         tail.append(0x80)
@@ -96,7 +116,7 @@ public struct SHA256Hasher: Sendable {
                 Self.compress(bytes, start, &state, &schedule)
             }
         }
-        return state.map { String(format: "%08x", $0) }.joined()
+        return state
     }
 
     private static let roundConstants: [UInt32] = [
