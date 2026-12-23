@@ -19,12 +19,12 @@ public final class LoudnessAnalyzer {
     private let channelCount: Int
     private let subBlockFrames: Int
     private let weights: [Double]
+    private let kernels: any AudioKernels
 
     private var stage: [Float]
     private var stageCount = 0
 
     private var filterStates: [KWeightingChannel]
-    private var filtered: [Double]
 
     private var truePeakMeter: TruePeakMeter
     private var samplePeak: Double = 0
@@ -40,23 +40,38 @@ public final class LoudnessAnalyzer {
 
     /// `expectedFrameCount` is only a hint for the waveform bucket width. Getting it wrong costs
     /// resolution, never correctness: a longer file merges buckets as it goes.
-    public init(format: AudioFormat, peakBuckets: Int = 2000, expectedFrameCount: Int? = nil) {
+    ///
+    /// `kernels` is the arithmetic seam from `AudioKernels`. The default is the portable scalar
+    /// path; a Darwin caller passes `AccelerateAudioKernels()` from `ShelfPlatform`, which is
+    /// roughly an order of magnitude faster in Debug and makes no measurable difference to the
+    /// numbers (`AccelerateParityTests`).
+    public init(
+        format: AudioFormat,
+        peakBuckets: Int = 2000,
+        expectedFrameCount: Int? = nil,
+        kernels: any AudioKernels = ScalarAudioKernels()
+    ) {
         precondition(peakBuckets > 0, "peakBuckets must be positive")
+        let channelCount = format.channelCount
+        let subBlockFrames = max(1, Int((format.sampleRate / 10.0).rounded()))
         self.format = format
         self.peakBuckets = peakBuckets
-        self.channelCount = format.channelCount
-        self.subBlockFrames = max(1, Int((format.sampleRate / 10.0).rounded()))
+        self.channelCount = channelCount
+        self.subBlockFrames = subBlockFrames
         self.weights = format.channelRoles.map(\.loudnessWeight)
+        self.kernels = kernels
         self.stage = [Float](repeating: 0, count: channelCount * subBlockFrames)
         self.filterStates = (0..<channelCount).map { _ in
-            KWeightingChannel(sampleRate: format.sampleRate)
+            KWeightingChannel(
+                sampleRate: format.sampleRate, maxFrames: subBlockFrames, kernels: kernels)
         }
-        self.filtered = [Double](repeating: 0, count: subBlockFrames)
-        self.truePeakMeter = TruePeakMeter(channelCount: channelCount, maxChunkFrames: subBlockFrames)
+        self.truePeakMeter = TruePeakMeter(
+            channelCount: channelCount, maxChunkFrames: subBlockFrames, kernels: kernels)
         self.peaks = WaveformPeakCollector(
             channelCount: channelCount,
             targetBuckets: peakBuckets,
-            expectedFrameCount: expectedFrameCount
+            expectedFrameCount: expectedFrameCount,
+            kernels: kernels
         )
         if let expected = expectedFrameCount, expected > 0 {
             self.subBlockEnergies.reserveCapacity(expected / subBlockFrames + 1)
@@ -221,19 +236,12 @@ public final class LoudnessAnalyzer {
 
                 peaks.add(source, count: n, channel: c, startFrame: startFrame)
 
-                var localPeak = samplePeak
-                for i in 0..<n {
-                    let magnitude = Double(abs(source[i]))
-                    if magnitude > localPeak { localPeak = magnitude }
-                }
-                samplePeak = localPeak
+                let blockPeak = Double(kernels.maximumMagnitude(source, count: n))
+                if blockPeak > samplePeak { samplePeak = blockPeak }
 
                 truePeakMeter.process(source, count: n, channel: c)
 
-                let energy = filtered.withUnsafeMutableBufferPointer { scratch in
-                    filterStates[c].process(source, into: scratch.baseAddress!, count: n)
-                }
-                weightedEnergy += weights[c] * energy
+                weightedEnergy += weights[c] * filterStates[c].process(source, count: n)
             }
 
             if channelCount >= 2 {

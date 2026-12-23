@@ -1,10 +1,10 @@
 import Foundation
-@testable import ShelfCore
+import ShelfCore
 
 /// Synthetic test material. BS.1770 compliance is verified with tones, not audio files, so
 /// everything the loudness tests need is generated here.
-enum Signal {
-    static func sine(
+public enum Signal {
+    public static func sine(
         frequency: Double,
         amplitude: Double,
         sampleRate: Double,
@@ -20,12 +20,12 @@ enum Signal {
         return out
     }
 
-    static func silence(sampleRate: Double, seconds: Double) -> [Float] {
+    public static func silence(sampleRate: Double, seconds: Double) -> [Float] {
         [Float](repeating: 0, count: Int(sampleRate * seconds))
     }
 
     /// Deterministic uniform noise so the correlation tests cannot flake.
-    static func noise(sampleRate: Double, seconds: Double, seed: UInt64) -> [Float] {
+    public static func noise(sampleRate: Double, seconds: Double, seed: UInt64) -> [Float] {
         var state = seed &* 6364136223846793005 &+ 1442695040888963407
         let count = Int(sampleRate * seconds)
         var out = [Float](repeating: 0, count: count)
@@ -42,31 +42,33 @@ enum Signal {
     /// Peak amplitude for a 997 Hz stereo tone that should read `lufs` LUFS. The K-weighting
     /// gain at 997 Hz (+0.69101 dB) cancels the -0.691 offset and the +3.01 dB of summing two
     /// channels cancels the -3.01 dB of a sine's RMS, so the answer is simply 10^(lufs/20).
-    static func stereoToneAmplitude(forLUFS lufs: Double) -> Double {
+    public static func stereoToneAmplitude(forLUFS lufs: Double) -> Double {
         pow(10.0, lufs / 20.0)
     }
 }
 
-enum Analysis {
+public enum Analysis {
     /// Pushes `channels` through an analyzer in blocks whose sizes cycle through `blockPattern`,
     /// which is how a real caller behaves: arbitrary, non-uniform block sizes.
-    static func run(
+    public static func run(
         _ channels: [[Float]],
         format: AudioFormat,
         blockPattern: [Int],
         peakBuckets: Int = 2000,
-        expectedFrameCount: Int? = nil
+        expectedFrameCount: Int? = nil,
+        kernels: any AudioKernels = ScalarAudioKernels()
     ) -> (LoudnessResult, WaveformPeaks) {
         let analyzer = LoudnessAnalyzer(
             format: format,
             peakBuckets: peakBuckets,
-            expectedFrameCount: expectedFrameCount
+            expectedFrameCount: expectedFrameCount,
+            kernels: kernels
         )
         feed(analyzer, channels, blockPattern: blockPattern)
         return analyzer.finish()
     }
 
-    static func feed(
+    public static func feed(
         _ analyzer: LoudnessAnalyzer,
         _ channels: [[Float]],
         blockPattern: [Int]
@@ -96,57 +98,24 @@ enum Analysis {
     }
 }
 
-/// Locates the repository's read-only fixtures. `SHELF_FIXTURES` lets the same tests run from a
-/// copy of the sources outside the repository.
-enum AudioFixtures {
-    static var fixturesRoot: URL? {
-        if let override = ProcessInfo.processInfo.environment["SHELF_FIXTURES"] {
-            return URL(fileURLWithPath: override, isDirectory: true)
-        }
-        var url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        while url.path != "/" {
-            let candidate = url.appendingPathComponent("fixtures", isDirectory: true)
-            if FileManager.default.fileExists(atPath: candidate.appendingPathComponent("README.md").path) {
-                return candidate
-            }
-            url = url.deletingLastPathComponent()
-        }
-        return nil
-    }
-
-    /// The one fixture audio file long enough for a 3 s short-term window: 24-bit stereo 44.1 kHz.
-    static var vocalStemURL: URL? {
-        fixturesRoot?
-            .appendingPathComponent("Triple Point - UKG Idea 2/Samples/Processed/Stems", isDirectory: true)
-            .appendingPathComponent(
-                "RKU_RTJ5_70_songstarter_loop_tape_watch_me_vocal_top [2026-10-23 224128] (Vocals).wav"
-            )
-    }
-
-    static var vocalStemExists: Bool {
-        guard let url = vocalStemURL else { return false }
-        return FileManager.default.fileExists(atPath: url.path)
-    }
-}
-
 /// A minimal linear-PCM WAV reader. It lives in the test target on purpose: ShelfCore never
 /// opens files, the app target decodes with AVFoundation, and the tests only need enough of the
 /// format to push real samples through the analyzer.
-enum TestWAV {
-    struct File {
-        var sampleRate: Double
-        var channels: [[Float]]
-        var frameCount: Int { channels.first?.count ?? 0 }
+public enum TestWAV {
+    public struct File {
+        public var sampleRate: Double
+        public var channels: [[Float]]
+        public var frameCount: Int { channels.first?.count ?? 0 }
     }
 
-    enum ReadError: Error { case malformed(String) }
+    public enum ReadError: Error { case malformed(String) }
 
-    static func read(contentsOf url: URL) throws -> File {
+    public static func read(contentsOf url: URL) throws -> File {
         let data = try Data(contentsOf: url)
         return try parse(data)
     }
 
-    static func parse(_ data: Data) throws -> File {
+    public static func parse(_ data: Data) throws -> File {
         let bytes = [UInt8](data)
         func u32(_ at: Int) -> UInt32 {
             UInt32(bytes[at]) | UInt32(bytes[at + 1]) << 8

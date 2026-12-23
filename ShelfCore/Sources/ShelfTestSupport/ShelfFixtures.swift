@@ -23,8 +23,12 @@ public enum ShelfFixtures {
 
     public static let projectFolderName = "Triple Point - UKG Idea 2"
 
+    /// `SHELF_FIXTURES` lets the same tests run from a copy of the sources outside the repository.
     public static var fixturesRoot: URL {
-        repositoryRoot.appendingPathComponent("fixtures", isDirectory: true)
+        if let override = ProcessInfo.processInfo.environment["SHELF_FIXTURES"] {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        return repositoryRoot.appendingPathComponent("fixtures", isDirectory: true)
     }
 
     /// Read-only. CLAUDE.md: never modify a fixture; copy it somewhere writable first.
@@ -51,4 +55,15 @@ public enum ShelfFixtures {
 
     public static let unusedStemSampleName =
         "RKU_RTJ5_70_songstarter_loop_tape_watch_me_vocal_top [2026-10-23 224128] (Vocals).wav"
+
+    /// The one fixture audio file long enough for a 3 s short-term window: 24-bit stereo 44.1 kHz.
+    public static var vocalStemURL: URL {
+        triplePoint
+            .appendingPathComponent("Samples/Processed/Stems", isDirectory: true)
+            .appendingPathComponent(unusedStemSampleName)
+    }
+
+    public static var vocalStemExists: Bool {
+        FileManager.default.fileExists(atPath: vocalStemURL.path)
+    }
 }

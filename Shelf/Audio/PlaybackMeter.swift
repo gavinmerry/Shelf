@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import ShelfCore
+import ShelfPlatform
 import os
 
 /// One frame of meter data for the player bar (DESIGN.md §7). `-Double.infinity` means silence.
@@ -172,7 +173,8 @@ final class PlaybackMeter: @unchecked Sendable {
         if drain.frames > 0, drain.channelCount > 0, drain.sampleRate > 0 {
             let format = AudioFormat(sampleRate: drain.sampleRate, channelCount: drain.channelCount)
             if analyzerFormat != format {
-                analyzer = LoudnessAnalyzer(format: format, peakBuckets: 1)
+                analyzer = LoudnessAnalyzer(
+                    format: format, peakBuckets: 1, kernels: AccelerateAudioKernels())
                 analyzerFormat = format
             }
             let views = (0..<drain.channelCount).map {
