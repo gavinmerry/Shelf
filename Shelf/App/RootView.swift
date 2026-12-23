@@ -65,7 +65,7 @@ struct RootView: View {
             case .plugins:
                 PluginsTabContent()
             case .archive:
-                PhaseTwoScreen(tab: .archive)
+                ArchiveTabContent()
             case .settings:
                 SettingsTabContent()
             }
