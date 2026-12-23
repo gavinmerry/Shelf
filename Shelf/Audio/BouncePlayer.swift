@@ -40,6 +40,11 @@ final class BouncePlayer {
         }
     }
 
+    /// Start again from the top when the bounce plays out. A window-wide mode rather than a
+    /// per-bounce one: comparing the same eight bars of two mixes means leaving it on while
+    /// switching between them.
+    var isLooping = false
+
     private(set) var isScrubbing = false
     private(set) var lastFailure: PlaybackFailure?
 
@@ -224,11 +229,17 @@ final class BouncePlayer {
 
     // MARK: - Internals
 
+    /// Called on the main actor once the engine has played the last buffer, never from the
+    /// realtime thread — so restarting a loop here is the same work as the user pressing
+    /// jump-to-start and then play.
     private func handlePlaybackFinished() {
         isPlaying = false
         stopPositionUpdates()
         position = duration
         levels = .silent
+        guard isLooping, hasBounce else { return }
+        seek(to: 0)
+        play()
     }
 
     private func startPositionUpdates() {
