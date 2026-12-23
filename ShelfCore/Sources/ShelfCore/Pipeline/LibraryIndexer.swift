@@ -470,7 +470,11 @@ public actor LibraryIndexer {
     ) -> SetOutcome {
         let name = job.file.url.lastPathComponent
         do {
-            let document = try ALSParser.parse(fileURL: job.file.url)
+            // Read once, hash and parse from the same bytes. The parser was reading the whole file
+            // anyway, so the content hash that identifies this save (DESIGN.md 4.5) is free.
+            let bytes = try Data(contentsOf: job.file.url)
+            let contentHash = FileHash.sha256Hex(bytes)
+            let document = try ALSParser.parse(fileContents: bytes)
             let resolver = ALSSampleResolver(
                 roots: ALSSampleRoots(
                     projectFolder: job.projectFolder,
@@ -483,7 +487,8 @@ public actor LibraryIndexer {
                     document: document,
                     resolution: resolution,
                     file: job.file,
-                    isBackup: job.isBackup),
+                    isBackup: job.isBackup,
+                    contentHash: contentHash),
                 name: name,
                 failure: nil)
         } catch {

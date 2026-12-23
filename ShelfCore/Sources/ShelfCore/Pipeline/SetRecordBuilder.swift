@@ -2,14 +2,23 @@ import Foundation
 
 /// Turns a parsed `.als` and its resolved samples into the rows the store writes (DESIGN.md 9).
 public enum SetRecordBuilder {
+    /// `contentHash` is the SHA-256 of the file's bytes. The caller supplies it because it has
+    /// already read the whole file to parse it (DESIGN.md 4.5): it is the identity of one *save*,
+    /// and it is what keeps the save log free of duplicate rows when a set is re-parsed.
     public static func setScanInput(
         document: ALSDocument,
         resolution: ALSSampleResolution,
         file: DiscoveredFile,
-        isBackup: Bool
+        isBackup: Bool,
+        contentHash: String? = nil
     ) -> SetScanInput {
         SetScanInput(
-            setFile: record(document: document, resolution: resolution, file: file, isBackup: isBackup),
+            setFile: record(
+                document: document,
+                resolution: resolution,
+                file: file,
+                isBackup: isBackup,
+                contentHash: contentHash),
             samples: resolution.samples.map(sampleRecord),
             plugins: document.plugins.map(pluginRecord),
             contentParsed: true)
@@ -19,13 +28,15 @@ public enum SetRecordBuilder {
         document: ALSDocument,
         resolution: ALSSampleResolution,
         file: DiscoveredFile,
-        isBackup: Bool
+        isBackup: Bool,
+        contentHash: String? = nil
     ) -> SetFileRecord {
         SetFileRecord(
             path: PathKey.make(file.url),
             isBackup: isBackup,
             size: file.size,
             mtime: file.modified.timeIntervalSince1970,
+            contentHash: contentHash,
             // DESIGN.md 4.2: `Creator` is the saved-in version, shown verbatim.
             liveVersion: document.version.creator,
             tempo: document.tempo,

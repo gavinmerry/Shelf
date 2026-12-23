@@ -420,7 +420,20 @@ struct LibraryIndexerTests {
 
             // The two most recent backups carry the same five in-project Crop refs as the current
             // set; they can only resolve if `Backup/` was not mistaken for the project folder.
-            let newest = try #require(backups.max { $0.mtime < $1.mtime })
+            //
+            // Ordered by the `[YYYY-MM-DD HHMMSS]` stamp in the name, not by mtime: a fresh
+            // `git checkout` stamps every fixture file with the checkout time, so `max(by: mtime)`
+            // picks an arbitrary backup there and this test would fail on CI but pass locally.
+            // `DiscoveredProject.backups` is documented as stamp-ordered for the same reason.
+            let newest = try #require(
+                backups
+                    .compactMap { set -> (BackupStamp, SetFileRecord)? in
+                        let name = URL(fileURLWithPath: set.path).lastPathComponent
+                        guard let parsed = BackupFileName.parse(name) else { return nil }
+                        return (parsed.stamp, set)
+                    }
+                    .max { $0.0 < $1.0 }?
+                    .1)
             let samples = try await database.library.samples(setID: newest.id!)
             #expect(samples.filter { $0.status == .inProject }.count == 5)
         }

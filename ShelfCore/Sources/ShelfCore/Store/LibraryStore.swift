@@ -93,6 +93,30 @@ public struct LibraryStore: Sendable {
 
             guard input.contentParsed else { continue }
 
+            // The save log is appended here, inside the write, because this is the only point at
+            // which the project id and the parsed set both exist: the id is minted by
+            // `upsertProject` a few lines above, and on a first scan there is no project row at
+            // all before that. Carrying a pre-built record on `SetScanInput` would mean inventing
+            // a project id and rewriting it, which is why it is not done that way.
+            if let hash = set.contentHash {
+                let uniqueSamples = Set(
+                    input.samples.compactMap { $0.resolvedPath ?? $0.path }).count
+                try statements.appendSaveLog.execute(arguments: [
+                    projectID,
+                    PathKey.lastComponent(of: set.path),
+                    set.mtime,
+                    hash,
+                    set.size,
+                    set.liveVersion,
+                    set.tempo,
+                    set.trackCount,
+                    set.sceneCount,
+                    uniqueSamples,
+                    Self.encodeJSON(input.plugins.map(\.name)),
+                    Date(),
+                ])
+            }
+
             try statements.deleteSamples.execute(arguments: [setID])
             for sample in input.samples {
                 try statements.insertSample.execute(arguments: [
@@ -236,25 +260,42 @@ public struct LibraryStore: Sendable {
 
     /// Removes projects whose folders a scan no longer finds. Destroys their user data, so this
     /// is never called from `save`: a project whose drive is unmounted must not lose its notes.
+    ///
+    /// Archived projects are exempt. After DESIGN.md §6.5 moves the original folder to the Bin, an
+    /// archived project's folder is *expected* to be absent — it is the one case where "the scan
+    /// cannot find it" means the feature worked, not that the project is gone.
     public func pruneProjects(keepingFolderPaths paths: [String]) async throws {
         try await pool.write { db in
             if paths.isEmpty {
-                try db.execute(sql: "DELETE FROM project")
+                try db.execute(sql: "DELETE FROM project WHERE archived = 0")
             } else {
                 let placeholders = databaseQuestionMarks(count: paths.count)
                 try db.execute(
-                    sql: "DELETE FROM project WHERE folder_path NOT IN (\(placeholders))",
+                    sql: """
+                        DELETE FROM project
+                        WHERE archived = 0 AND folder_path NOT IN (\(placeholders))
+                        """,
                     arguments: StatementArguments(paths))
             }
         }
     }
 
     /// Drops everything a scan can rebuild, keeping projects and their user data.
+    ///
+    /// An **archived** project's rows are not rebuildable, so they are kept. Once DESIGN.md §6.5
+    /// has moved the original folder to the Bin, no rescan can ever rediscover that project, and
+    /// its `bounce` rows are the only record of the listening copies, waveform peaks and loudness
+    /// that §6.5 promises survive archiving. Deleting them here would make Settings → Rebuild
+    /// library a one-click, irreversible loss of data the user was told was safe.
     public func clearScanData() async throws {
         try await pool.write { db in
-            try db.execute(sql: "UPDATE project SET current_set_id = NULL")
-            try db.execute(sql: "DELETE FROM set_file")
-            try db.execute(sql: "DELETE FROM bounce")
+            try db.execute(sql: "UPDATE project SET current_set_id = NULL WHERE archived = 0")
+            try db.execute(sql: """
+                DELETE FROM set_file WHERE project_id IN (SELECT id FROM project WHERE archived = 0)
+                """)
+            try db.execute(sql: """
+                DELETE FROM bounce WHERE project_id IN (SELECT id FROM project WHERE archived = 0)
+                """)
             try db.execute(sql: "DELETE FROM installed_plugin")
         }
     }
@@ -355,6 +396,31 @@ public struct LibraryStore: Sendable {
                 db,
                 sql: "SELECT * FROM plugin_use WHERE set_id = ? ORDER BY name COLLATE NOCASE",
                 arguments: [setID])
+        }
+    }
+
+    // MARK: - The save log
+
+    /// Every save Shelf has noticed for a project, newest first (DESIGN.md §4.5).
+    ///
+    /// Ordered by `mtime`, not by when the row was written: a rescan discovers Live's `Backup/`
+    /// files in whatever order the file system hands them over, and the timeline shows when the
+    /// user saved, not when Shelf looked.
+    public func saveLog(projectID: Int64) async throws -> [SaveLogRecord] {
+        try await pool.read { db in
+            try SaveLogRecord.fetchAll(
+                db,
+                sql: "SELECT * FROM save_log WHERE project_id = ? ORDER BY mtime DESC, id DESC",
+                arguments: [projectID])
+        }
+    }
+
+    public func saveLogCount(projectID: Int64) async throws -> Int {
+        try await pool.read { db in
+            try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM save_log WHERE project_id = ?",
+                arguments: [projectID]) ?? 0
         }
     }
 
@@ -569,6 +635,7 @@ private struct ScanStatements {
     let insertPlugin: Statement
     let deletePlugins: Statement
     let upsertBounce: Statement
+    let appendSaveLog: Statement
     let updateCurrentSet: Statement
 
     init(_ db: Database) throws {
@@ -642,6 +709,15 @@ private struct ScanStatements {
                 mtime = excluded.mtime,
                 \(keep),
                 hash = excluded.hash
+            """)
+
+        // OR IGNORE, not an upsert: a save log row is a record of something that happened, and
+        // re-parsing the same bytes is not a new save. The unique key is (project_id, content_hash).
+        appendSaveLog = try db.makeStatement(sql: """
+            INSERT OR IGNORE INTO save_log (
+                project_id, set_name, mtime, content_hash, size, live_version, tempo,
+                track_count, scene_count, unique_sample_count, plugins_json, recorded_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """)
 
         updateCurrentSet = try db.makeStatement(

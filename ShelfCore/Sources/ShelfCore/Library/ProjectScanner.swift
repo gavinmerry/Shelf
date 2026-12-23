@@ -136,7 +136,14 @@ public struct ProjectScanner: Sendable {
 
                 let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
                 if isDirectory {
-                    if isPackLibrary(url, fileManager: fileManager) {
+                    if name == DestinationLayout.storeFolderName {
+                        // A backup destination inside a library root is refused when it is added
+                        // (`DestinationPolicy`), but a folder can become a library root after the
+                        // fact. Pruning unconditionally stops a scan walking an object store —
+                        // hundreds of thousands of hashed files — and stops a snapshot copying
+                        // itself.
+                        enumerator.skipDescendants()
+                    } else if isPackLibrary(url, fileManager: fileManager) {
                         // Pruned before the `Ableton Project Info/` inside it is ever seen, so the
                         // pack never registers as a project either.
                         enumerator.skipDescendants()
