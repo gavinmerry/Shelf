@@ -32,6 +32,13 @@ public enum ArchiveCollectError: Error, Equatable, Sendable {
     /// The staged set no longer has the sample references the plan counted, so an index does not
     /// mean the same thing in the plan and in the copy.
     case referenceCountChanged(set: String, planned: Int, found: Int)
+    /// The set writes its sample paths in Live 10/11's nested `PathElement` form, which the
+    /// splicer cannot rewrite without re-serialising the `FileRef` — exactly what "keep every
+    /// other byte identical" rules out (GitHub #41).
+    ///
+    /// Caught before any rewriting starts, so the wizard can say *why* rather than reporting a
+    /// missing field from deep inside the splice.
+    case setSavedByAnOlderLive(set: String, referenceCount: Int)
 }
 
 extension ArchiveCollectError: CustomStringConvertible {
@@ -84,6 +91,14 @@ extension ArchiveCollectError: CustomStringConvertible {
             return """
                 \(set) has \(found) sample references in the archive copy and had \(planned) when \
                 the plan was made.
+                """
+        case .setSavedByAnOlderLive(let set, let referenceCount):
+            // Phrased for the person running the wizard: what is true, and what to do instead.
+            return """
+                \(set) was saved by an older version of Live, which writes sample paths in a form \
+                Shelf cannot rewrite (\(referenceCount) \
+                reference\(referenceCount == 1 ? "" : "s")). Open the set in Live and use File → \
+                Collect All and Save, then archive it with “I'll do Collect All and Save in Live”.
                 """
         }
     }
@@ -304,6 +319,33 @@ public struct ArchiveCollector: Sendable {
 
     // MARK: - Doing it
 
+    /// Refuses, with an explanation, any set that writes its sample paths in Live 10/11's nested
+    /// `PathElement` form (GitHub #41).
+    ///
+    /// The splicer would refuse these too — it overwrites the bytes of an existing `Value`
+    /// attribute and never writes an element in, because inventing one means re-serialising the
+    /// `FileRef`, which is what "keep every other byte identical" rules out. But it would refuse
+    /// them part-way through, after the project had been copied into staging, with an error naming
+    /// a missing field. Checking first means the wizard can say what is actually true: this is an
+    /// older set, and DESIGN.md §6.2's second collect option is the way to archive it.
+    ///
+    /// Only the sets that would actually be rewritten are read, which is the same set the splice
+    /// loop below reads, so this costs one extra pass over those and nothing over the rest.
+    private func refuseSetsSavedByAnOlderLive(_ plan: ArchiveCollectPlan) throws {
+        for staged in plan.sets where !staged.edits.isEmpty {
+            try Task.checkCancellation()
+            let contents = try Data(
+                contentsOf: plan.projectFolder.appendingPathComponent(staged.path))
+            let xml = try ALSGunzip.decompressIfNeeded(contents)
+            let map = try ALSFileRefLocator.locate(xml: xml)
+            let legacy = map.legacyNestedPathSiteIndices
+            guard legacy.isEmpty else {
+                throw ArchiveCollectError.setSavedByAnOlderLive(
+                    set: staged.path, referenceCount: legacy.count)
+            }
+        }
+    }
+
     /// Builds the archive copy described by `plan`, then proves it resolves.
     ///
     /// Throws `CancellationError` when the surrounding `Task` is cancelled; this copies a whole
@@ -312,6 +354,7 @@ public struct ArchiveCollector: Sendable {
     public func collect(_ plan: ArchiveCollectPlan) throws -> ArchiveCollectReport {
         let fileManager = FileManager()
         try check(plan, fileManager: fileManager)
+        try refuseSetsSavedByAnOlderLive(plan)
 
         var report = ArchiveCollectReport(
             stagingFolder: plan.stagingFolder,
