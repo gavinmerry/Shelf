@@ -7,6 +7,46 @@ import Foundation
 /// nothing is thinned by it" — `daily 0 · weekly 0` keeps every snapshot rather than deleting
 /// every snapshot. These numbers come out of a text field in Settings, and the only safe reading
 /// of a zero somebody typed by accident is the one that deletes nothing (principle 3).
+
+/// What happens to snapshots older than both windows — the two readings of DESIGN.md §5's
+/// "then keep forever" (GitHub #25).
+///
+/// Both ship, because the spec is genuinely ambiguous and the two cost very different amounts of
+/// disk over a year. The default is `keepEverything` and that is not a coin toss: it is what
+/// already shipped, and `monthly` **deletes snapshots the current build keeps**. A policy change
+/// that quietly removed history on upgrade would break principle 3 in the one place it matters
+/// most, so monthly thinning has to be something the user turns on.
+public enum SnapshotRetentionTail: String, Sendable, Equatable, Codable, CaseIterable {
+    /// §11 read literally: everything older than the weekly window is kept, untouched, for ever.
+    /// Retention then only ever drops snapshots thinned out of the daily and weekly windows.
+    case keepEverything
+    /// One snapshot per calendar month, for ever — what most backup tools mean by "forever".
+    ///
+    /// Note this is a *mode*, not a third count: "for ever" has no far boundary, so there is no
+    /// width to configure. Everything past the weekly window is thinned to one per month, however
+    /// far back it goes.
+    case monthly
+
+    /// For the Backup rules panel.
+    public var title: String {
+        switch self {
+        case .keepEverything: "Keep everything older"
+        case .monthly: "Keep one per month"
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .keepEverything:
+            "Nothing older than the weekly window is ever deleted."
+        case .monthly:
+            "Older snapshots are thinned to one per calendar month. This deletes history that "
+                + "would otherwise be kept."
+        }
+    }
+}
+
+/// The daily and weekly window widths, plus what happens past them.
 public struct SnapshotRetentionPolicy: Sendable, Equatable, Codable {
     /// Counts are clamped to this, so a stored or mistyped value can never overflow the calendar
     /// arithmetic in `SnapshotRetention`. 10,000 days is 27 years and 10,000 weeks is 191 — both
@@ -17,15 +57,23 @@ public struct SnapshotRetentionPolicy: Sendable, Equatable, Codable {
     public let dailyCount: Int
     /// Weeks, ending with the week before the daily window, over which one snapshot per week is kept.
     public let weeklyCount: Int
+    /// What happens past both windows (GitHub #25). Defaults to the literal reading, because the
+    /// other one deletes history this build keeps.
+    public let tail: SnapshotRetentionTail
 
     /// What DESIGN.md §3.3 shows in the Backup rules panel.
     public static let standard = SnapshotRetentionPolicy(dailyCount: 30, weeklyCount: 26)
     /// Thinning turned off: every snapshot is kept. See the note on zero above.
     public static let keepEverything = SnapshotRetentionPolicy(dailyCount: 0, weeklyCount: 0)
 
-    public init(dailyCount: Int, weeklyCount: Int) {
+    public init(
+        dailyCount: Int,
+        weeklyCount: Int,
+        tail: SnapshotRetentionTail = .keepEverything
+    ) {
         self.dailyCount = SnapshotRetentionPolicy.clamp(dailyCount)
         self.weeklyCount = SnapshotRetentionPolicy.clamp(weeklyCount)
+        self.tail = tail
     }
 
     private static func clamp(_ value: Int) -> Int { min(max(0, value), maximumCount) }
@@ -33,6 +81,7 @@ public struct SnapshotRetentionPolicy: Sendable, Equatable, Codable {
     private enum CodingKeys: String, CodingKey {
         case dailyCount = "daily"
         case weeklyCount = "weekly"
+        case tail
     }
 
     /// Routed through `init(dailyCount:weeklyCount:)` so a hand-edited or out-of-range stored value
@@ -42,21 +91,29 @@ public struct SnapshotRetentionPolicy: Sendable, Equatable, Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let daily = try container.decodeIfPresent(Int.self, forKey: .dailyCount)
         let weekly = try container.decodeIfPresent(Int.self, forKey: .weeklyCount)
+        // An absent or unrecognised tail reads as `keepEverything`, never as `monthly`: a settings
+        // blob written by an older or a newer build must not start deleting history.
+        let decodedTail = try? container.decodeIfPresent(SnapshotRetentionTail.self, forKey: .tail)
+        let tail = decodedTail.flatMap { $0 } ?? .keepEverything
         self.init(
             dailyCount: daily ?? SnapshotRetentionPolicy.standard.dailyCount,
-            weeklyCount: weekly ?? SnapshotRetentionPolicy.standard.weeklyCount)
+            weeklyCount: weekly ?? SnapshotRetentionPolicy.standard.weeklyCount,
+            tail: tail)
     }
 }
 
 /// Which snapshots a retention policy keeps, and why (DESIGN.md §5, §11; issue #25).
 ///
-/// **The interpretation is the one settled in DESIGN.md §11 and is not re-opened here:** keep the
-/// newest snapshot of each calendar day across the daily window, the newest of each calendar week
-/// across the weekly window immediately before it, and then *everything older, untouched, for
-/// ever*. "Keep forever" is read literally, so retention only ever drops snapshots thinned out of
-/// those two windows — it never trims the tail, and ten snapshots from one day three years ago all
-/// survive. (The alternative, one per calendar month for ever, is what most backup tools mean; if
-/// that is ever adopted it is a third window added here, not a change to this rule.)
+/// Keep the newest snapshot of each calendar day across the daily window, the newest of each
+/// calendar week across the weekly window immediately before it, and then whatever
+/// `SnapshotRetentionPolicy.tail` says about everything older.
+///
+/// **Both readings of "then keep forever" ship** (GitHub #25), because §5 is genuinely ambiguous
+/// and the two cost very different amounts of disk over a year. `keepEverything` is the literal
+/// one and the default: retention then only ever drops snapshots thinned out of the two windows,
+/// never trims the tail, and ten snapshots from one day three years ago all survive. `monthly` is
+/// what most backup tools mean, and thins the tail to one per calendar month for ever — which
+/// **deletes history `keepEverything` would keep**, so it is opt-in and never arrives by upgrade.
 ///
 /// Three guarantees worth stating because the delete loop depends on them:
 ///
@@ -90,15 +147,20 @@ public enum SnapshotRetention {
         case newest
         case newestOfItsDay
         case newestOfItsWeek
+        /// Only reachable under `SnapshotRetentionTail.monthly`.
+        case newestOfItsMonth
         case olderThanTheWindows
         case supersededLaterThatDay
         case supersededLaterThatWeek
+        /// Only reachable under `SnapshotRetentionTail.monthly`.
+        case supersededLaterThatMonth
 
         public var keeps: Bool {
             switch self {
-            case .newest, .newestOfItsDay, .newestOfItsWeek, .olderThanTheWindows:
+            case .newest, .newestOfItsDay, .newestOfItsWeek, .newestOfItsMonth,
+                 .olderThanTheWindows:
                 true
-            case .supersededLaterThatDay, .supersededLaterThatWeek:
+            case .supersededLaterThatDay, .supersededLaterThatWeek, .supersededLaterThatMonth:
                 false
             }
         }
@@ -167,6 +229,7 @@ public enum SnapshotRetention {
 
         var seenDays: Set<Date> = []
         var seenWeeks: Set<Date> = []
+        var seenMonths: Set<Date> = []
         var decisions: [Decision] = []
         decisions.reserveCapacity(candidates.count)
 
@@ -180,10 +243,12 @@ public enum SnapshotRetention {
                 if weekStart >= weeklyStart {
                     reason = seenWeeks.insert(weekStart).inserted ? .newestOfItsWeek : .supersededLaterThatWeek
                 } else {
-                    reason = .olderThanTheWindows
+                    reason = tailReason(
+                        for: dayStart, policy: policy, calendar: calendar, seenMonths: &seenMonths)
                 }
             } else {
-                reason = .olderThanTheWindows
+                reason = tailReason(
+                    for: dayStart, policy: policy, calendar: calendar, seenMonths: &seenMonths)
             }
             // The newest is always kept. It is already first in whichever bucket it lands in, so
             // this only relabels it — but the invariant is then true by construction rather than by
@@ -192,6 +257,38 @@ public enum SnapshotRetention {
             decisions.append(Decision(id: candidate.id, createdAt: candidate.createdAt, reason: reason))
         }
         return Plan(decisions: decisions)
+    }
+
+    /// What happens past both windows, which is the configurable part (GitHub #25).
+    ///
+    /// Under `keepEverything` this is not a decision at all — everything survives. Under `monthly`
+    /// it is the same newest-of-its-bucket rule the other two windows use, with the bucket being a
+    /// calendar month and the window having no far edge.
+    private static func tailReason(
+        for dayStart: Date,
+        policy: SnapshotRetentionPolicy,
+        calendar: Calendar,
+        seenMonths: inout Set<Date>
+    ) -> Reason {
+        switch policy.tail {
+        case .keepEverything:
+            return .olderThanTheWindows
+        case .monthly:
+            let monthStart = startOfMonth(containing: dayStart, in: calendar)
+            return seenMonths.insert(monthStart).inserted
+                ? .newestOfItsMonth
+                : .supersededLaterThatMonth
+        }
+    }
+
+    /// The first instant of the calendar month `dayStart` falls in.
+    ///
+    /// Via `dateComponents` rather than by stepping back days, because months are not a fixed
+    /// length — the day-stepping trick that makes `startOfWeek` immune to clock changes would have
+    /// to know how long February is.
+    static func startOfMonth(containing dayStart: Date, in calendar: Calendar) -> Date {
+        let parts = calendar.dateComponents([.year, .month], from: dayStart)
+        return calendar.date(from: parts) ?? dayStart
     }
 
     /// Ties are broken by id, descending, so two snapshots written in the same second still produce
