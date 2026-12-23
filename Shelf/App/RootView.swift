@@ -36,6 +36,15 @@ struct RootView: View {
                 // Lets the player read an analysis the indexer already stored, instead of
                 // measuring the file again every time play is pressed.
                 .task { analysisStore.connect(to: StoredBounceAnalysisLoader(store: model.database.library)) }
+                // The transport belongs to the window, not to a screen. Hung off the Library it
+                // went away the moment a project page or Settings replaced that screen, leaving
+                // the audio playing with nothing to pause it. Inside the `.environment` calls so
+                // the bar is in the same scope as everything else that reads the player.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if player.currentBounce != nil {
+                        BouncePlayerBar(player: player, store: analysisStore)
+                    }
+                }
         }
         .frame(minWidth: 1000, minHeight: 640)
         .background(ShelfColor.background)

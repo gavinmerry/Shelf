@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
@@ -11,7 +12,7 @@ struct PackLibraryExclusionTests {
 
     @Test("A folder holding an Ableton Folder Info is pack content, with everything inside it")
     func abletonFolderInfoMarksAPack() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Packs/Ableton Folder Info/Factory Packs.cfg")
             try temp.makeFile("Packs/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Packs/Pack Demo.als")
@@ -25,7 +26,7 @@ struct PackLibraryExclusionTests {
 
     @Test("Factory Packs is pack content by name, whatever it holds")
     func factoryPacksIsPackContentByName() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Factory Packs/Demo/Demo.als")
             try temp.makeFile("My Projects/Night Bus Home/Night Bus Home.als")
 
@@ -35,7 +36,7 @@ struct PackLibraryExclusionTests {
 
     @Test("Switching the exclusion off brings the pack content back")
     func packContentIsIncludedWhenAskedFor() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Packs/Ableton Folder Info/Factory Packs.cfg")
             try temp.makeFile("Packs/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Packs/Pack Demo.als")
@@ -54,7 +55,7 @@ struct PackLibraryExclusionTests {
 
     @Test("A root that is itself pack content is skipped, so nesting cannot change the answer")
     func thePackRootItselfIsSkipped() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Packs/Ableton Folder Info/Factory Packs.cfg")
             try temp.makeFile("Packs/Pack Demo.als")
             let packs = temp.url.appendingPathComponent("Packs", isDirectory: true)
@@ -67,7 +68,7 @@ struct PackLibraryExclusionTests {
 
     @Test("A plain file called Ableton Folder Info does not make a folder a pack")
     func onlyAFolderCounts() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Night Bus Home/Ableton Folder Info", contents: "not a folder")
             try temp.makeFile("Night Bus Home/Night Bus Home.als")
 
@@ -77,7 +78,7 @@ struct PackLibraryExclusionTests {
 
     @Test("Ordinary project folders are not mistaken for packs")
     func ordinaryProjectsSurvive() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Night Bus Home/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Night Bus Home/Night Bus Home.als")
 

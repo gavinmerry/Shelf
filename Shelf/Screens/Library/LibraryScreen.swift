@@ -2,12 +2,11 @@ import ShelfCore
 import SwiftUI
 
 /// The Library screen (DESIGN.md §3.1): sidebar, filter bar, missing-samples banner, table,
-/// detail panel. The window chrome — wordmark, section nav, search, scan status — belongs to
-/// `RootView` and is not repeated here.
+/// detail panel. The window chrome — wordmark, section nav, search, scan status — and the player
+/// bar along the bottom belong to `RootView` and are not repeated here.
 struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(BouncePlayer.self) private var player
-    @Environment(BounceAnalysisStore.self) private var analysisStore
 
     @State private var sortOrder = [KeyPathComparator(\LibraryRow.lastModified, order: .reverse)]
     @State private var dismissedBannerScanID: Date?
@@ -57,11 +56,6 @@ struct LibraryScreen: View {
             thumbnails.connect(to: StoredPeaksThumbnailSource(store: model.database.library))
         }
         .onDisappear { thumbnails.stopRechecking() }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if player.currentBounce != nil {
-                BouncePlayerBar(player: player, store: analysisStore)
-            }
-        }
     }
 
     /// The row play button: load that project's newest bounce, or toggle if it is already loaded.

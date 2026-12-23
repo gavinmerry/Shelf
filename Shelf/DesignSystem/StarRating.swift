@@ -44,8 +44,16 @@ struct StarRating: View {
         .onKeyPress(.leftArrow) { adjust(by: -1) }
         .onKeyPress(.rightArrow) { adjust(by: 1) }
         .accessibilityElement(children: .ignore)
+        // Collapsing the stars into one element is right — nobody wants to hear five buttons —
+        // but on its own it leaves an element with no role, and a roleless group carries no
+        // value: `.accessibilityValue` below was silently dropped, so the rating could not be
+        // read back at all, by VoiceOver or by a test (#3). The static-text trait gives it a
+        // role that does carry a value, without the frame distortion that
+        // `.accessibilityRepresentation(Slider)` brings — that reports a 301pt-wide element
+        // over a 90pt control, which puts the fifth star outside its own frame.
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityLabel("Rating")
-        .accessibilityValue("Rated \(rating) out of \(maximum)")
+        .accessibilityValue(valueDescription)
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: _ = adjust(by: 1)
@@ -53,6 +61,11 @@ struct StarRating: View {
             @unknown default: break
             }
         }
+    }
+
+    /// What the control reports to VoiceOver and to anything else reading the interface.
+    private var valueDescription: String {
+        rating == 0 ? "Not rated" : "\(rating) out of \(maximum)"
     }
 
     @ViewBuilder

@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import ShelfCore
+import ShelfTestSupport
 import Testing
 
 @testable import ShelfPlatform
@@ -226,30 +227,16 @@ struct DestinationProberTests {
     }
 
     /// DESIGN.md principle 1. A probe reads; it does not leave a marker behind to find out whether
-    /// it could have written one.
+    /// it could have written one. Measured with the same `TreeFingerprint` the read-only suite in
+    /// `ShelfCoreTests` uses, so the probe is held to the content hash and not just the size.
     @Test func probingWritesNothingIntoTheFolder() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         try Data("kept".utf8).write(to: folder.appendingPathComponent("existing.txt"))
-        let before = try snapshotOfFolder(folder)
+        let before = try TreeFingerprint.read(folder)
 
         _ = await realProber().probe(path: folder.path, now: now)
 
-        #expect(try snapshotOfFolder(folder) == before)
-    }
-
-    /// Every entry's name, size and modification date, dotfiles included — the cheap local cousin
-    /// of `TreeFingerprint`, which lives in the other test target.
-    private func snapshotOfFolder(_ folder: URL) throws -> [String: String] {
-        let fileManager = FileManager()
-        var entries: [String: String] = [:]
-        for name in try fileManager.contentsOfDirectory(atPath: folder.path) {
-            let attributes = try fileManager.attributesOfItem(
-                atPath: folder.appendingPathComponent(name).path)
-            let size = (attributes[.size] as? NSNumber)?.int64Value ?? -1
-            let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
-            entries[name] = "\(size)/\(modified)"
-        }
-        return entries
+        #expect(try TreeFingerprint.read(folder).differences(from: before).isEmpty)
     }
 }

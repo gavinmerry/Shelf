@@ -1,15 +1,16 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
 @Suite("Bounce discovery")
 struct BounceScannerTests {
     @Test func fixtureHasNoBounces() throws {
-        #expect(try BounceScanner.bounces(inProjectFolder: LibraryFixtures.triplePoint).isEmpty)
+        #expect(try BounceScanner.bounces(inProjectFolder: ShelfFixtures.triplePoint).isEmpty)
     }
 
     @Test func findsAudioFilesOutsideSamplesBackupAndProjectInfo() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             let project = try temp.makeDirectory("Night Bus Home")
             try temp.makeFile("Night Bus Home/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Night Bus Home/Night Bus Home.als")
@@ -33,7 +34,7 @@ struct BounceScannerTests {
     }
 
     @Test func leavesANestedProjectsBouncesToThatProject() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             let outer = try temp.makeDirectory("Pack")
             try temp.makeFile("Pack/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Pack/demo.wav")
@@ -51,7 +52,7 @@ struct BounceScannerTests {
     }
 
     @Test func scannerCollectsBouncesWhenAsked() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("Night Bus Home/Ableton Project Info/Project10_0_0.cfg")
             try temp.makeFile("Night Bus Home/Night Bus Home.als")
             try temp.makeFile("Night Bus Home/mix v4.wav")
@@ -67,7 +68,7 @@ struct BounceScannerTests {
     }
 
     @Test func audioFilesOutsideAnyProjectAreNotBounces() throws {
-        try withLibraryTemporaryFolder { temp in
+        try withTemporaryFolder { temp in
             try temp.makeFile("loose.wav")
             try temp.makeFile("Night Bus Home/Night Bus Home.als")
             try temp.makeFile("Night Bus Home/mix.wav")

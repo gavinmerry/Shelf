@@ -24,14 +24,23 @@ let package = Package(
             dependencies: ["ShelfCore"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
-        .testTarget(
-            name: "ShelfCoreTests",
+        // Fixture locator, scratch-tree builder and the read-only `TreeFingerprint`. A plain
+        // target, not a test target, so both test targets can depend on it; it is deliberately
+        // absent from `products` so nothing ships it. `ShelfCoreTests` still depends on `ShelfCore`
+        // alone for everything else, which is what keeps the portable target honest.
+        .target(
+            name: "ShelfTestSupport",
             dependencies: ["ShelfCore"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
+            name: "ShelfCoreTests",
+            dependencies: ["ShelfCore", "ShelfTestSupport"],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
             name: "ShelfPlatformTests",
-            dependencies: ["ShelfPlatform"],
+            dependencies: ["ShelfPlatform", "ShelfTestSupport"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
     ]

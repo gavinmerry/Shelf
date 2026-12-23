@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import ShelfCore
+import ShelfPlatform
 
 struct BounceAnalysis: Sendable, Equatable {
     var url: URL
@@ -30,7 +31,8 @@ enum BounceAnalyzer {
                 analyzer = LoudnessAnalyzer(
                     format: declared.format,
                     peakBuckets: peakBuckets,
-                    expectedFrameCount: declared.frameCount
+                    expectedFrameCount: declared.frameCount,
+                    kernels: AccelerateAudioKernels()
                 )
             },
             onBlock: { channels, frameCount in

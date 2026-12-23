@@ -91,6 +91,15 @@ struct LibraryTable: View {
             .width(120)
         }
         .tableStyle(.inset)
+        // One modifier for both of the row's ways in. `primaryAction` is SwiftUI's double-click
+        // — and Return on a focused table — and like the menu it is handed the selection rather
+        // than the clicked row, which is why both take a `Set<Int64>`. The play button in the
+        // first column keeps its own clicks: a `Button` consumes the hit before the row sees it.
+        .contextMenu(forSelectionType: Int64.self) { ids in
+            menu(for: ids)
+        } primaryAction: { ids in
+            if let id = ids.first { model.openProject(id: id) }
+        }
         // The table has to hold focus for the arrow keys to walk the list. Without this the
         // sidebar takes the focus ring and a click selects a row but leaves the keyboard behind.
         .focused($isFocused)

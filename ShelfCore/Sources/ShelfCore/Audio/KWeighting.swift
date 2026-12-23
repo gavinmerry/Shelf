@@ -53,45 +53,84 @@ enum KWeighting {
 }
 
 /// One channel's K-weighting state: two direct-form-I biquads in cascade.
+///
+/// Laid out the way `vDSP_deq22` wants it — two samples of history in front of each buffer — so the
+/// scalar and Accelerate kernels run over exactly the same memory and the state carried between
+/// blocks is handled once, here, rather than twice.
 struct KWeightingChannel {
-    private let shelf: BiquadCoefficients
-    private let highPass: BiquadCoefficients
+    private let kernels: any AudioKernels
+    /// `b0, b1, b2, a1, a2`, in the order `AudioKernels.biquad` expects.
+    private let shelfCoefficients: [Double]
+    private let highPassCoefficients: [Double]
+    private let maxFrames: Int
 
-    private var sx1 = 0.0, sx2 = 0.0, sy1 = 0.0, sy2 = 0.0
-    private var hx1 = 0.0, hx2 = 0.0, hy1 = 0.0, hy2 = 0.0
+    /// The widened input. `[0]` and `[1]` are the previous block's last two samples.
+    private var inputHistory: [Double]
+    /// The shelf stage's output. Its two history slots double as the high-pass stage's *input*
+    /// history, because the high-pass stage's input is exactly this stage's output.
+    private var shelfOutput: [Double]
+    /// The high-pass stage's output — the K-weighted signal.
+    private var weighted: [Double]
 
-    init(sampleRate: Double) {
-        shelf = KWeighting.shelf(sampleRate: sampleRate)
-        highPass = KWeighting.highPass(sampleRate: sampleRate)
+    init(
+        sampleRate: Double,
+        maxFrames: Int,
+        kernels: any AudioKernels = ScalarAudioKernels()
+    ) {
+        precondition(maxFrames > 0, "maxFrames must be positive")
+        self.kernels = kernels
+        self.maxFrames = maxFrames
+        let shelf = KWeighting.shelf(sampleRate: sampleRate)
+        let highPass = KWeighting.highPass(sampleRate: sampleRate)
+        shelfCoefficients = [shelf.b0, shelf.b1, shelf.b2, shelf.a1, shelf.a2]
+        highPassCoefficients = [highPass.b0, highPass.b1, highPass.b2, highPass.a1, highPass.a2]
+        inputHistory = [Double](repeating: 0, count: maxFrames + 2)
+        shelfOutput = [Double](repeating: 0, count: maxFrames + 2)
+        weighted = [Double](repeating: 0, count: maxFrames + 2)
     }
 
-    /// Filters `count` frames and returns the sum of the squared output, accumulated in input order.
-    mutating func process(
-        _ input: UnsafePointer<Float>,
-        into output: UnsafeMutablePointer<Double>,
-        count: Int
-    ) -> Double {
-        let sb0 = shelf.b0, sb1 = shelf.b1, sb2 = shelf.b2, sa1 = shelf.a1, sa2 = shelf.a2
-        let hb1 = highPass.b1, ha1 = highPass.a1, ha2 = highPass.a2
+    /// Filters `count` frames and returns the sum of the squared output. The filtered samples are
+    /// kept in `weighted` and read back with `recentOutput(count:)`; nothing but the tests needs
+    /// them, and the energy is what BS.1770 gates on.
+    mutating func process(_ input: UnsafePointer<Float>, count: Int) -> Double {
+        guard count > 0 else { return 0 }
+        precondition(count <= maxFrames, "block longer than the filter was sized for")
 
-        var x1 = sx1, x2 = sx2, y1 = sy1, y2 = sy2
-        var u1 = hx1, u2 = hx2, v1 = hy1, v2 = hy2
         var energy = 0.0
+        // Read into locals first: `withUnsafeMutableBufferPointer` takes exclusive access to the
+        // whole filter, so the closures cannot reach back for `self.kernels` or the coefficients.
+        let kernels = self.kernels
+        let shelfCoefficients = self.shelfCoefficients
+        let highPassCoefficients = self.highPassCoefficients
+        inputHistory.withUnsafeMutableBufferPointer { x in
+            shelfOutput.withUnsafeMutableBufferPointer { y in
+                weighted.withUnsafeMutableBufferPointer { z in
+                    shelfCoefficients.withUnsafeBufferPointer { shelf in
+                        highPassCoefficients.withUnsafeBufferPointer { highPass in
+                            let xp = x.baseAddress!, yp = y.baseAddress!, zp = z.baseAddress!
+                            kernels.widen(input, into: xp + 2, count: count)
+                            kernels.biquad(
+                                xp, into: yp, coefficients: shelf.baseAddress!, count: count)
+                            kernels.biquad(
+                                yp, into: zp, coefficients: highPass.baseAddress!, count: count)
+                            energy = kernels.sumOfSquares(zp + 2, count: count)
 
-        for i in 0..<count {
-            let x = Double(input[i])
-            let y = sb0 * x + sb1 * x1 + sb2 * x2 - sa1 * y1 - sa2 * y2
-            x2 = x1; x1 = x; y2 = y1; y1 = y
-
-            let v = y + hb1 * u1 + u2 - ha1 * v1 - ha2 * v2
-            u2 = u1; u1 = y; v2 = v1; v1 = v
-
-            output[i] = v
-            energy += v * v
+                            // Slide each buffer's last two samples into its history slots. Index
+                            // `count` and `count + 1` are samples `n-2` and `n-1` of the block just
+                            // filtered, which is what the next block needs to see.
+                            xp[0] = xp[count]; xp[1] = xp[count + 1]
+                            yp[0] = yp[count]; yp[1] = yp[count + 1]
+                            zp[0] = zp[count]; zp[1] = zp[count + 1]
+                        }
+                    }
+                }
+            }
         }
-
-        sx1 = x1; sx2 = x2; sy1 = y1; sy2 = y2
-        hx1 = u1; hx2 = u2; hy1 = v1; hy2 = v2
         return energy
+    }
+
+    /// The K-weighted output of the most recent `process` call.
+    func recentOutput(count: Int) -> [Double] {
+        Array(weighted[2..<(2 + count)])
     }
 }

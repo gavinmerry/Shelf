@@ -28,11 +28,18 @@ struct WaveformPeakCollector {
     private(set) var bucketCount: Int = 0
     private var mins: [Float]
     private var maxs: [Float]
+    private let kernels: any AudioKernels
 
-    init(channelCount: Int, targetBuckets: Int, expectedFrameCount: Int?) {
+    init(
+        channelCount: Int,
+        targetBuckets: Int,
+        expectedFrameCount: Int?,
+        kernels: any AudioKernels = ScalarAudioKernels()
+    ) {
         precondition(targetBuckets > 0, "targetBuckets must be positive")
         self.channelCount = channelCount
         self.targetBuckets = targetBuckets
+        self.kernels = kernels
         if let expected = expectedFrameCount, expected > 0 {
             self.framesPerBucket = max(1, (expected + targetBuckets - 1) / targetBuckets)
         } else {
@@ -55,13 +62,8 @@ struct WaveformPeakCollector {
             let bucketEndFrame = (bucket + 1) * framesPerBucket
             let end = min(count, bucketEndFrame - startFrame)
 
-            var lo = Float.infinity
-            var hi = -Float.infinity
-            for j in i..<end {
-                let v = input[j]
-                if v < lo { lo = v }
-                if v > hi { hi = v }
-            }
+            // `end > i` always: `bucketEndFrame` is past the frame that chose this bucket.
+            let (lo, hi) = kernels.extremes(input + i, count: end - i)
             let index = channel * targetBuckets + bucket
             if lo < mins[index] { mins[index] = lo }
             if hi > maxs[index] { maxs[index] = hi }
@@ -72,6 +74,10 @@ struct WaveformPeakCollector {
 
     private mutating func compact() {
         let merged = (targetBuckets + 1) / 2
+        // Read into locals first: `withUnsafeMutableBufferPointer` takes exclusive access to the
+        // whole collector, so the closure cannot reach back for `self.channelCount`.
+        let channelCount = self.channelCount
+        let targetBuckets = self.targetBuckets
         mins.withUnsafeMutableBufferPointer { m in
             maxs.withUnsafeMutableBufferPointer { x in
                 for c in 0..<channelCount {

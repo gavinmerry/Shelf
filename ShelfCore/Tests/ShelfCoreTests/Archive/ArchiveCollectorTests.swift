@@ -1,4 +1,5 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
@@ -57,7 +58,7 @@ private struct ArchiveTestTree {
             .appendingPathComponent("shelf-archive-tests-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: libraryRoot, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: stagingRoot, withIntermediateDirectories: true)
-        try fileManager.copyItem(at: LibraryFixtures.triplePoint, to: projectFolder)
+        try fileManager.copyItem(at: ShelfFixtures.triplePoint, to: projectFolder)
         // Git cannot store the fixture's empty `Ableton Project Info/`, so the copy gets a real one
         // and the walk has an empty directory to carry.
         try fileManager.createDirectory(
@@ -543,7 +544,7 @@ struct ArchiveCollectorTests {
     /// the stem-separated vocal is unused by the current set but still used by two of the backups.
     @Test("An unused sample is left out, unless a staged backup still uses it")
     func unusedFilesFollowTheStagedSets() throws {
-        let vocal = "Samples/Processed/Stems/\(LibraryFixtures.unusedStemSampleName)"
+        let vocal = "Samples/Processed/Stems/\(ShelfFixtures.unusedStemSampleName)"
         try withArchiveTestTree(standIns: ArchiveTestTree.spliceRelativePaths) { tree in
             var options = ArchiveCollectOptions()
             options.leavesOutUnusedFiles = true

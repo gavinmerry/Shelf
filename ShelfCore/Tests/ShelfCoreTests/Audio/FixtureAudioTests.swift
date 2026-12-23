@@ -1,14 +1,15 @@
 import Foundation
+import ShelfTestSupport
 import Testing
 @testable import ShelfCore
 
 /// Real audio from the read-only fixture. `fixtures/README.md` records "No bounces", so the one
 /// file long enough for a 3 s short-term window is the unused vocal stem: 24-bit stereo 44.1 kHz.
 /// Nothing here writes to the fixture.
-@Suite("Real fixture audio", .enabled(if: AudioFixtures.vocalStemExists))
+@Suite("Real fixture audio", .enabled(if: ShelfFixtures.vocalStemExists))
 struct FixtureAudioTests {
     private func stem() throws -> TestWAV.File {
-        let url = try #require(AudioFixtures.vocalStemURL)
+        let url = ShelfFixtures.vocalStemURL
         return try TestWAV.read(contentsOf: url)
     }
 

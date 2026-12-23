@@ -39,6 +39,13 @@ struct PlayerTransport: Equatable {
 
     /// `2:14 / 6:12`.
     var elapsedText: String { ShelfFormat.elapsed(position, of: duration) }
+
+    /// `−3:58`, the time left. The large panel shows this next to `elapsedText`; the bar has no
+    /// room for it. An em dash until a duration is known, never `−0:00`.
+    var remainingText: String {
+        guard duration > 0 else { return ShelfGlyph.empty }
+        return "\(ShelfGlyph.minus)\(ShelfFormat.duration(max(0, duration - position)))"
+    }
 }
 
 extension BouncePlayer {
