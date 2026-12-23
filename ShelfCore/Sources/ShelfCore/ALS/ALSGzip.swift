@@ -3,20 +3,23 @@ import Foundation
 /// Writes the gzip container an `.als` lives in — the other half of `ALSGunzip`, and the piece
 /// archive collect needs before it can save a set with rewritten sample paths (DESIGN.md §6.2).
 ///
-/// **The DEFLATE payload is "stored" (uncompressed) blocks, not real compression.** Two facts force
-/// this: `ShelfCore` is portable, so there is no zlib to call, and Foundation ships a raw-DEFLATE
-/// *decompressor* (`NSData.decompressed(using: .zlib)`, which `ALSGunzip` uses) with no matching
-/// compressor. The alternative is hand-writing a Huffman compressor, whose bugs would surface as a
-/// set Live refuses to open — and writing a set is the one thing Shelf does to a project at all
-/// (principle 1). A BTYPE=00 block is perfectly legal DEFLATE: every gunzip, Live's included, reads
-/// it, and it carries the bytes through verbatim, so a correct writer is a page of code instead of
-/// a thousand lines of entropy coding.
+/// The payload is **fixed-Huffman DEFLATE** (`ALSDeflate`), with stored blocks kept as a fallback.
 ///
-/// The cost is size. The fixture's set is 457 KB gzipped and 1.9 MB of XML, so a set rewritten this
-/// way grows by about 1.4 MB. That lands where it hurts least: the set goes into a zip (DESIGN.md
-/// §6.3), which deflates the slack straight back out, and a set is written once and then only read.
-/// If this ever does matter, fixed-Huffman blocks can go behind the same entry point without
-/// touching a caller.
+/// `ShelfCore` is portable, so there is no zlib to call, and Foundation ships a raw-DEFLATE
+/// *decompressor* (`NSData.decompressed(using: .zlib)`, which `ALSGunzip` uses) with no matching
+/// compressor. This originally shipped stored (BTYPE=00) blocks for that reason: perfectly legal
+/// DEFLATE, read by every gunzip including Live's, and a page of code rather than a thousand lines
+/// of entropy coding — which mattered because writing a set is the one thing Shelf does to a
+/// project at all (principle 1).
+///
+/// The cost was size: the fixture's set is 457 KB as Live writes it and was 1.9 MB rewritten, about
+/// 4× (GitHub #40). `ALSDeflate` now encodes a fixed-Huffman block instead — fixed tables, so no
+/// tree building, and the compression comes from LZ77 back-references.
+///
+/// **Both are encoded and the smaller is kept.** Fixed Huffman gives literals 0–143 an 8-bit code,
+/// exactly what a stored block costs them, so an input with no repetition compresses to slightly
+/// *more* than it started as. Choosing per stream means this is never worse than the stored writer
+/// it replaced, and `ALSGzipTests` asserts that on random bytes.
 ///
 /// Output is deterministic — compressing the same XML twice gives the same bytes — because MTIME
 /// defaults to RFC 1952's "no time available" rather than to `Date()`.
@@ -32,11 +35,11 @@ public enum ALSGzip {
 
     /// Wraps `xml` in a gzip container `ALSGunzip.decompress` reads back byte-for-byte.
     ///
-    /// Nothing here can fail — stored blocks have no error case — so this does not throw, unlike
+    /// Nothing here can fail — neither encoder has an error case — so this does not throw, unlike
     /// its mirror image.
     public static func compress(_ xml: Data, modificationTime: Date? = nil) -> Data {
-        let blockCount = xml.count / maximumStoredBlockLength + 1
-        var out = Data(capacity: 10 + 5 * blockCount + xml.count + 8)
+        let payload = smallestPayload(for: xml)
+        var out = Data(capacity: 10 + payload.count + 8)
 
         out.append(contentsOf: ALSGunzip.magic)
         out.append(deflateMethod)
@@ -45,12 +48,24 @@ public enum ALSGzip {
         out.append(0x00) // XFL: no compressor hint to give.
         out.append(unknownOperatingSystem)
 
-        appendStoredBlocks(xml, to: &out)
+        out.append(payload)
 
         appendLittleEndian(CRC32.checksum(xml), to: &out)
         // ISIZE is the uncompressed size modulo 2^32, so a >4 GiB input truncates by design.
         appendLittleEndian(UInt32(truncatingIfNeeded: xml.count), to: &out)
         return out
+    }
+
+    /// Fixed-Huffman unless stored would be smaller, which happens only on input with nothing to
+    /// back-reference. Both are correct DEFLATE; this is purely a size choice, and encoding twice
+    /// costs far less than the write it is part of.
+    private static func smallestPayload(for xml: Data) -> Data {
+        let compressed = ALSDeflate.fixedHuffmanBlock(xml)
+
+        var stored = Data(capacity: 5 * (xml.count / maximumStoredBlockLength + 1) + xml.count)
+        appendStoredBlocks(xml, to: &stored)
+
+        return compressed.count <= stored.count ? compressed : stored
     }
 
     /// Emits the payload as stored blocks, BFINAL set on the last one only. An empty input still
