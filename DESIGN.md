@@ -246,6 +246,10 @@ For the archive step, list audio files under `Samples/` that no set in the proje
 - **Retention:** daily N, weekly N, then keep forever (configurable). Prune unreferenced objects afterwards.
 - **Verify:** after writing, re-hash new objects.
 - **Restore:** always into a new folder next to the original (`<name> (restored <date>)`). Never overwrite.
+  - The date is **the restore date**, not the snapshot's: the word is "restored", and which snapshot it came from is recorded exactly in the report and the database. A second restore on the same day appends a counter outside the parenthetical — `Night Bus Home (restored 2 Nov) 2` — so the `(restored <day> <month>)` part keeps one shape.
+  - Overwriting is an **absent capability, not a check**: the folder is created with `createDirectory(withIntermediateDirectories: false)` and the name is retried when that fails, so there is no existence test to race. Files land via a temp name and `moveItem`, which cannot overwrite.
+  - A manifest's relative paths are untrusted — they came off disk. A component is rejected if it is empty, `.`, `..`, or contains `/`, `:` or NUL; splitting alone is not enough, because one component can carry separators. Only directories the run itself created are written into, so a manifest cannot plant a symlink and then write through it.
+  - A partial restore **proceeds and reports**: a missing or corrupt object names the file and is skipped. Only a missing parent folder or a destination with no object store aborts, and both are checked before anything is created, so a disconnected drive leaves no empty folder behind.
 - **The app's own database** (notes, tags, ratings) is included in every backup run so user data survives too.
 
 ---
@@ -317,15 +321,30 @@ Behaviour:
 - `bounce(id, project_id, path, size, mtime, hash, duration, sample_rate, lufs_i, lufs_st_max, true_peak, lra, correlation, peaks_path, listening_copy_path)`
 - `note_pin(id, bounce_id, seconds, text)`
 - `destination(id, kind[external|network|cloud], name, path, bookmark, use_for_backups, use_for_archives, added_at, removed_at)`
-- `snapshot(id, project_id, destination_id, created_at, manifest_path, files, bytes_added, verified_at)`
+- `project_backup_identity(backup_id, folder_path, display_name, created_at)`
+- `snapshot(id, backup_id, destination_id, created_at, manifest_path, file_count, bytes_total, bytes_added, content_digest, verified_at)`
+- `file_hash_cache(path, size, mtime, sha256, hashed_at)`
 - `archive(id, project_id, zip_name, size, sha256, created_at, archive_txt)`, `archive_copy(archive_id, destination_id, path, verified_at, state)`
 - `soundcloud_upload(bounce_hash, track_id, permalink, secret_link, sharing, uploaded_at)`
 - `settings(key, value_json)`
 
 **Migrations are appended per feature, not per phase.** `v1-library` is Phase 1; `v2-destinations`
-adds only `destination`. The remaining tables arrive with the code that reads them, so no column is
-frozen before anything has used it. A shipped migration is never renamed, reordered or rewritten —
+adds only `destination`; `v3-snapshots` adds the three tables above. The remaining tables arrive
+with the code that reads them, so no column is frozen before anything has used it. A shipped
+migration is never renamed, reordered or rewritten —
 `MigrationTests.migrationNamesAreStable` pins the list.
+
+**A snapshot belongs to a `backup_id`, not to `project.id`.** `project` is keyed by `folder_path`
+and the scan's upsert mints a new row whenever a folder moves, so hanging a backup history off the
+rowid would orphan it on a rename and destroy it on a delete. `project_backup_identity` therefore
+has **no foreign key to `project`**, and the engine also writes
+`snapshots/<backup-id>/project.json` on the destination so a drive can be read on a Mac whose
+database knows nothing about it.
+
+**Archived projects are exempt from `clearScanData()` and `pruneProjects()`.** Once §6.5 moves the
+original folder to the Bin, no rescan can rediscover that project, so its `bounce` rows are the only
+record of the listening copies, peaks and loudness §6.5 promises survive. Settings → Rebuild library
+would otherwise destroy them in one click.
 
 **Removing a destination is a soft delete** (`removed_at`). `snapshot` and `archive_copy` both point
 at `destination`, and §3.7 keeps showing an archived project's copies and their last-verified dates

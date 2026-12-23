@@ -1,0 +1,240 @@
+import Dispatch
+import Foundation
+import ShelfCore
+import Testing
+
+@testable import ShelfPlatform
+
+/// Records what the prober asked the world for. A class because the closures it stands in for are
+/// `@Sendable` and cannot mutate a captured `var`.
+private final class ProbeSpy: @unchecked Sendable {
+    private let lock = NSLock()
+    private var mountTableCalls: [[URLResourceKey]?] = []
+    private var folders: [URL] = []
+
+    var volumeCalls: [[URLResourceKey]?] {
+        lock.lock()
+        defer { lock.unlock() }
+        return mountTableCalls
+    }
+
+    var inspectedFolders: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return folders
+    }
+
+    func recordMountTable(_ keys: [URLResourceKey]?) {
+        lock.lock()
+        mountTableCalls.append(keys)
+        lock.unlock()
+    }
+
+    func recordInspection(of folder: URL) {
+        lock.lock()
+        folders.append(folder)
+        lock.unlock()
+    }
+}
+
+@Suite("Probing a destination folder")
+struct DestinationProberTests {
+    private let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+    private func record(path: String) -> DestinationRecord {
+        DestinationRecord(id: 1, kind: .external, name: "Scratch", path: path, addedAt: now)
+    }
+
+    private func makeFolder() throws -> URL {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("shelf-destination-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func rootVolumeOnly(_ spy: ProbeSpy) -> DestinationProber.VolumeSource {
+        { keys in
+            spy.recordMountTable(keys)
+            return [URL(fileURLWithPath: "/", isDirectory: true)]
+        }
+    }
+
+    // MARK: - The mount-table pass
+
+    /// The acceptance case from GitHub #19: a destination on a drive that is not plugged in is
+    /// settled from the mount table, without a single call that could block on it.
+    @Test func anAbsentVolumeIsSettledWithoutTouchingTheFolder() async {
+        let spy = ProbeSpy()
+        let prober = DestinationProber(
+            volumes: rootVolumeOnly(spy),
+            inspect: { folder, _ in
+                spy.recordInspection(of: folder)
+                return DestinationFolderFacts()
+            })
+
+        let probe = await prober.probe(path: "/Volumes/Not Plugged In/Shelf", now: now)
+
+        #expect(!probe.volumeIsMounted)
+        #expect(!probe.timedOut)
+        #expect(probe.volumePath == nil)
+        #expect(probe.availableCapacityBytes == nil)
+        #expect(probe.probedAt == now)
+        #expect(spy.inspectedFolders.isEmpty, "nothing may stat a path on an absent volume")
+        #expect(DestinationStatusRules.classify(
+            record: record(path: "/Volumes/Not Plugged In/Shelf"), probe: probe) == .disconnected)
+    }
+
+    /// The whole reason the volume source is injectable. `mountedVolumeURLs` evaluates the resource
+    /// keys for *every* mounted volume, so asking for capacity here would query the dead share this
+    /// pass exists to detect without touching.
+    @Test func theMountTablePassAsksForNoResourceKeys() async throws {
+        let spy = ProbeSpy()
+        let prober = DestinationProber(
+            volumes: rootVolumeOnly(spy),
+            inspect: { _, _ in DestinationFolderFacts() })
+
+        _ = await prober.probe(path: "/Volumes/Not Plugged In/Shelf", now: now)
+
+        #expect(spy.volumeCalls.count == 1)
+        let keys = try #require(spy.volumeCalls.first)
+        #expect(keys?.isEmpty ?? true, "prefetching here would ask every mounted volume")
+    }
+
+    // MARK: - A mount that does not answer
+
+    /// `stat` on a dead network mount blocks for the better part of a minute and the cards refresh
+    /// from the UI, so the caller has to be able to walk away.
+    @Test func aFolderThatNeverAnswersGivesUpAtTheTimeout() async {
+        // Parks the stand-in inspector instead of sleeping for a fixed time, so the thread it holds
+        // is released the moment this test ends.
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let prober = DestinationProber(
+            timeout: 0.1,
+            volumes: { _ in [URL(fileURLWithPath: "/", isDirectory: true)] },
+            inspect: { _, _ in
+                _ = release.wait(timeout: .now() + 30)
+                return DestinationFolderFacts(folderExists: true, isDirectory: true, isWritable: true)
+            })
+
+        let started = ContinuousClock.now
+        let probe = await prober.probe(path: "/Users/x/never-answers", now: now)
+        let elapsed = started.duration(to: .now)
+
+        #expect(probe.timedOut)
+        #expect(probe.volumeIsMounted, "the mount table answered even though the folder did not")
+        #expect(probe.volumePath == "/")
+        #expect(probe.availableCapacityBytes == nil)
+        #expect(elapsed < .seconds(2), "gave up after \(elapsed), not at the 0.1s timeout")
+        #expect(DestinationStatusRules.classify(
+            record: record(path: "/Users/x/never-answers"), probe: probe) == .disconnected)
+    }
+
+    /// A probe that does answer must not be made to wait for the deadline.
+    @Test func aFolderThatAnswersReturnsStraightAway() async {
+        let prober = DestinationProber(
+            timeout: 30,
+            volumes: { _ in [URL(fileURLWithPath: "/", isDirectory: true)] },
+            inspect: { _, _ in
+                DestinationFolderFacts(
+                    folderExists: true,
+                    isDirectory: true,
+                    isWritable: true,
+                    volumeName: "Macintosh HD",
+                    totalCapacityBytes: 100,
+                    availableCapacityBytes: 60)
+            })
+
+        let started = ContinuousClock.now
+        let probe = await prober.probe(path: "/Users/x/Backups", now: now)
+
+        #expect(started.duration(to: .now) < .seconds(5))
+        #expect(!probe.timedOut)
+        #expect(probe.volumeName == "Macintosh HD")
+        #expect(probe.totalCapacityBytes == 100)
+        #expect(probe.availableCapacityBytes == 60)
+    }
+
+    // MARK: - The real file system
+
+    @Test func aRealFolderOnARealVolumeIsConnected() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let probe = await DestinationProber().probe(path: folder.path, now: now)
+
+        #expect(probe.folderExists)
+        #expect(probe.isDirectory)
+        #expect(probe.isWritable)
+        #expect(probe.volumeIsMounted)
+        #expect(!probe.timedOut)
+        #expect(probe.volumePath != nil)
+        #expect(probe.volumeName != nil)
+        #expect((probe.totalCapacityBytes ?? 0) > 0)
+        #expect((probe.availableCapacityBytes ?? 0) > 0)
+        #expect(DestinationStatusRules.classify(record: record(path: folder.path), probe: probe)
+            == .connected)
+    }
+
+    @Test func aFolderThatIsNotThereOnAMountedVolumeIsMissing() async {
+        let absent = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("shelf-absent-\(UUID().uuidString)", isDirectory: true)
+
+        let probe = await DestinationProber().probe(path: absent.path, now: now)
+
+        #expect(probe.volumeIsMounted)
+        #expect(!probe.folderExists)
+        #expect(!probe.isWritable)
+        #expect(DestinationStatusRules.classify(record: record(path: absent.path), probe: probe)
+            == .missing)
+    }
+
+    /// The acceptance case from GitHub #19, answered by `access(2)` rather than by a trial write
+    /// inside the user's folder (principle 1).
+    @Test func aReadOnlyFolderIsNotWritable() async throws {
+        try #require(NSUserName() != "root", "file modes mean nothing to root")
+        let folder = try makeFolder()
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+
+        let probe = await DestinationProber().probe(path: folder.path, now: now)
+
+        #expect(probe.folderExists)
+        #expect(probe.isDirectory)
+        #expect(!probe.isWritable)
+        #expect(DestinationStatusRules.classify(record: record(path: folder.path), probe: probe)
+            == .readOnly)
+    }
+
+    /// DESIGN.md principle 1. A probe reads; it does not leave a marker behind to find out whether
+    /// it could have written one.
+    @Test func probingWritesNothingIntoTheFolder() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("kept".utf8).write(to: folder.appendingPathComponent("existing.txt"))
+        let before = try snapshotOfFolder(folder)
+
+        _ = await DestinationProber().probe(path: folder.path, now: now)
+
+        #expect(try snapshotOfFolder(folder) == before)
+    }
+
+    /// Every entry's name, size and modification date, dotfiles included — the cheap local cousin
+    /// of `TreeFingerprint`, which lives in the other test target.
+    private func snapshotOfFolder(_ folder: URL) throws -> [String: String] {
+        let fileManager = FileManager()
+        var entries: [String: String] = [:]
+        for name in try fileManager.contentsOfDirectory(atPath: folder.path) {
+            let attributes = try fileManager.attributesOfItem(
+                atPath: folder.appendingPathComponent(name).path)
+            let size = (attributes[.size] as? NSNumber)?.int64Value ?? -1
+            let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
+            entries[name] = "\(size)/\(modified)"
+        }
+        return entries
+    }
+}
