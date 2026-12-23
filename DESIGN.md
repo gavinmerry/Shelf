@@ -83,7 +83,11 @@ Single keys are bound to the window, not the menu bar (`ShelfKeyboard`):
 | <kbd>Return</kbd> | Open the selected project |
 | <kbd>Esc</kbd> | Clear the search, or close the project page |
 
-**None of these are menu key equivalents, deliberately.** `NSMenu` matches a key equivalent *before* the focused view sees the event, so a Play/Pause item bound to <kbd>Space</kbd> would take the space out of every search box and to-do note in the app. They are bound with `onKeyPress` instead, which SwiftUI offers to the focused view first and only walks outward when it returns `.ignored` — so a focused `TextField` keeps its space and `StarRating` keeps <kbd>←</kbd>/<kbd>→</kbd> without either having to know these bindings exist. The **Playback** menu carries the same actions as clickable items so they stay discoverable.
+**None of these are menu key equivalents, deliberately.** `NSMenu` matches a key equivalent *before* the focused view sees the event, so a Play/Pause item bound to <kbd>Space</kbd> would take the space out of every search box and to-do note in the app. They are bound with `onKeyPress` instead, and the **Playback** menu carries the same actions as clickable items so they stay discoverable.
+
+**Typing wins, and that is enforced rather than assumed.** `onKeyPress` on an ancestor is *not* reliably kept out of a focused text field's way: a `TextField` consumes <kbd>Space</kbd> but does **not** consume <kbd>Return</kbd> — `onSubmit` fires and the key still reaches the ancestor. Guessing per key is how the window binding ended up opening a project instead of committing a tag somebody was typing. So the handler asks AppKit whether the key window's first responder is an editable text view and, if it is, does nothing. `StarRating` is separate and does genuinely consume <kbd>←</kbd>/<kbd>→</kbd> while focused.
+
+<kbd>Esc</kbd> is the one exception to that rule, because backing out is the whole purpose of the key. Clearing the search is handled by `ShelfSearchField` itself rather than by the window, because the field lives in the **toolbar**, which is not inside the view the window's bindings are attached to — the window never sees the key while the field has focus.
 
 A key Shelf has no use for in the current state is declined rather than swallowed: <kbd>Space</kbd> with nothing loaded, <kbd>Esc</kbd> with nothing to clear or close, the arrows with no bounce. <kbd>↑</kbd>/<kbd>↓</kbd> are never claimed — the Library table needs them.
 

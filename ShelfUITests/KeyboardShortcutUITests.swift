@@ -63,24 +63,44 @@ final class KeyboardShortcutUITests: ShelfUITestCase {
         try launchWithABounce()
 
         window.click()
-        app.typeKey("/", modifierFlags: [])
+        let field = searchField()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "The toolbar should offer search")
 
-        // Typing straight after the key is the real test: if focus did not move, these characters
-        // go nowhere and the search text stays empty.
+        app.typeKey("/", modifierFlags: [])
+        // Focus moves through a counter on AppModel and a SwiftUI render pass, so it is not
+        // instant. Typing immediately raced it: the first run of this test failed on CI with an
+        // empty field while its sibling passed, which is the signature of a race rather than a
+        // broken binding. Wait for the focus to actually land, then type.
+        waitForKeyboardFocus(field)
         app.typeText("garage")
 
-        let field = app.textFields["Search"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "The toolbar should offer search")
-        var typed = (field.value as? String) ?? ""
-        if typed.isEmpty {
-            // The toolbar search can be reported as a searchField rather than a textField
-            // depending on how macOS renders it.
-            let searchField = app.searchFields.firstMatch
-            if searchField.exists { typed = (searchField.value as? String) ?? "" }
+        waitUntil("Slash should move focus into search", timeout: 10) {
+            (self.searchField().value as? String ?? "").contains("garage")
         }
-        XCTAssertTrue(
-            typed.contains("garage"),
-            "Slash should move focus into search; the field reads \"\(typed)\"")
+    }
+
+    /// The toolbar search is reported as a text field or a search field depending on how macOS
+    /// renders it, so ask for whichever is there.
+    @MainActor
+    private func searchField() -> XCUIElement {
+        let text = app.textFields["Search"].firstMatch
+        if text.exists { return text }
+        let search = app.searchFields.firstMatch
+        return search.exists ? search : text
+    }
+
+    @MainActor
+    private func waitForKeyboardFocus(
+        _ element: XCUIElement,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let deadline = Date().addingTimeInterval(10)
+        repeat {
+            if element.value(forKey: "hasKeyboardFocus") as? Bool == true { return }
+            usleep(100_000)
+        } while Date() < deadline
+        XCTFail("\(element) never took keyboard focus", file: file, line: line)
     }
 
     /// Escape clears the search rather than closing anything, while there is a search to clear.
@@ -89,19 +109,47 @@ final class KeyboardShortcutUITests: ShelfUITestCase {
         try launchWithABounce()
 
         window.click()
+        XCTAssertTrue(searchField().waitForExistence(timeout: 10))
         app.typeKey("/", modifierFlags: [])
+        waitForKeyboardFocus(searchField())
         app.typeText("garage")
         app.typeKey(.escape, modifierFlags: [])
 
-        let field = app.textFields["Search"].firstMatch
-        if field.waitForExistence(timeout: 10) {
-            let remaining = (field.value as? String) ?? ""
-            // An empty SwiftUI text field reports its prompt rather than "", so both count.
-            XCTAssertFalse(
-                remaining.contains("garage"),
-                "Escape should have cleared the search, which still reads \"\(remaining)\"")
+        waitUntil("Escape should have cleared the search", timeout: 10) {
+            ((self.searchField().value as? String) ?? "").contains("garage") == false
         }
         XCTAssertNotEqual(app.state, .notRunning)
+    }
+
+    /// The regression that `PersistenceUITests` caught first, named here so the cause is obvious
+    /// if it ever comes back.
+    ///
+    /// Return is the key that does **not** behave the way the rest do: a focused `TextField` fires
+    /// `onSubmit` and the key still reaches an ancestor's `onKeyPress`. With a row selected, the
+    /// window-level binding therefore opened the project instead of letting the tag commit, and
+    /// the chip never appeared. Nothing here may fire while text is being edited.
+    @MainActor
+    func testReturnCommitsATagInsteadOfOpeningTheProject() throws {
+        let project = "Night Bus Home"
+        try launchWithLibrary(projectNames: [project])
+        selectRow(project)
+        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+
+        detailPanel.buttons["Add tag"].click()
+        let tagField = detailPanel.textFields
+            .matching(NSPredicate(format: "placeholderValue == %@", "New tag")).firstMatch
+        XCTAssertTrue(tagField.waitForExistence(timeout: 10))
+        tagField.click()
+        app.typeText("uk garage\r")
+
+        XCTAssertTrue(
+            detailPanel.staticTexts["#uk garage"].waitForExistence(timeout: 10),
+            "Return should have committed the tag")
+        // And the window must still be on the table: the breadcrumb only exists on the project
+        // page, so its absence is what proves Return did not navigate.
+        XCTAssertFalse(
+            app.buttons["\(ShelfGlyph.arrowLeft) All projects"].exists,
+            "Return in a text field must not open the project page")
     }
 
     /// The conflict the issue warned about: a focused text field has to keep its own space, or
@@ -111,14 +159,13 @@ final class KeyboardShortcutUITests: ShelfUITestCase {
         try launchWithABounce()
 
         window.click()
+        XCTAssertTrue(searchField().waitForExistence(timeout: 10))
         app.typeKey("/", modifierFlags: [])
+        waitForKeyboardFocus(searchField())
         app.typeText("uk garage")
 
-        let field = app.textFields["Search"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        let typed = (field.value as? String) ?? ""
-        XCTAssertTrue(
-            typed.contains("uk garage"),
-            "The space must reach the field, not the transport; it reads \"\(typed)\"")
+        waitUntil("The space must reach the field, not the transport", timeout: 10) {
+            (self.searchField().value as? String ?? "").contains("uk garage")
+        }
     }
 }

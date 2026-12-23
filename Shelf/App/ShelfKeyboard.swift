@@ -1,3 +1,4 @@
+import AppKit
 import ShelfCore
 import SwiftUI
 
@@ -5,12 +6,23 @@ import SwiftUI
 ///
 /// Every binding here is a **bare key**, which is the whole difficulty: a bare key is also what a
 /// text field wants. Space types a space, the arrows move a cursor, Escape and Return mean
-/// something to a field that has focus. So the rule these are built on is that a bare key only
-/// reaches the window when nothing nearer has claimed it, and the mechanism for that is
-/// `onKeyPress` on an ancestor: SwiftUI offers the event to the focused view first and only walks
-/// outward if it returns `.ignored`. A focused `TextField` never returns `.ignored` for a space,
-/// and `StarRating` already claims the arrows (`StarRating.swift`), so both keep winning while
-/// they hold focus without anything here having to know about them.
+/// something to a field that has focus.
+///
+/// **`onKeyPress` on an ancestor is not enough to stay out of their way.** The first version of
+/// this relied on SwiftUI offering the event to the focused view first and only walking outward if
+/// it returned `.ignored`. That holds for some keys and not others, and the difference is not
+/// documented: a focused `TextField` does consume Space, but it does **not** consume Return —
+/// `onSubmit` fires and the key still reaches the ancestor. So this handler opened the selected
+/// project instead of committing the tag being typed, and `PersistenceUITests` caught it. Which
+/// keys bubble is exactly the kind of thing that should not be guessed at per key.
+///
+/// So the window asks AppKit directly: if the key window's first responder is a text editor,
+/// nothing here fires. That is one rule covering all five keys rather than five assumptions about
+/// SwiftUI's internals, and it is what `DESIGN.md` §2 means by AppKit where SwiftUI falls short.
+///
+/// `StarRating` is a separate matter and still works the way the first version assumed: it claims
+/// the arrows through its own `onKeyPress` (`StarRating.swift`) and genuinely does return
+/// `.handled`, so it keeps winning while focused without anything here knowing about it.
 ///
 /// That is also why none of these are menu-bar key equivalents. `NSMenu` matches a key equivalent
 /// *before* the responder chain sees it, so a Play/Pause item bound to Space would eat the space
@@ -110,9 +122,34 @@ struct ShelfKeyboardShortcuts: ViewModifier {
     }
 
     private func handle(_ key: KeyEquivalent) -> KeyPress.Result {
+        // Typing wins, with one exception. See the note on the enum above: this cannot be left to
+        // SwiftUI's own bubbling, because Return reaches an ancestor even from a focused
+        // TextField.
+        //
+        // **Escape is exempt, deliberately.** Backing out is the whole purpose of the key, and
+        // clearing a search box you are typing in is the standard macOS behaviour — guarding it
+        // would break the one case where it is most wanted. It is safe to let through because
+        // `ShelfKeyboard.action` already returns something only when there is a search to clear
+        // or a project page to close; with neither, Escape falls through untouched.
+        if key != .escape, ShelfKeyboardShortcuts.isTextEntryFocused { return .ignored }
         guard let action = ShelfKeyboard.action(for: key, in: context) else { return .ignored }
         perform(action)
         return .handled
+    }
+
+    /// Whether the key window is currently editing text.
+    ///
+    /// A SwiftUI `TextField` or `TextEditor` being edited makes the window's **field editor** —
+    /// an `NSTextView` — the first responder, not the control itself, which is why this looks for
+    /// a text view rather than for `NSTextField`. `isEditable` matters: a selectable-but-read-only
+    /// text view is not somebody typing, and Space should still play.
+    static var isTextEntryFocused: Bool {
+        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+        if let textView = responder as? NSTextView { return textView.isEditable }
+        // A plain NSTextField only becomes first responder itself when it is not being edited,
+        // but check it anyway rather than depend on that.
+        if let field = responder as? NSTextField { return field.isEditable }
+        return false
     }
 
     private func perform(_ action: ShelfKeyAction) {
