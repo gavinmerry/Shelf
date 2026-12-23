@@ -16,35 +16,57 @@ import ShelfCore
 /// The inputs are chosen to walk the parts of the format a naive encoder gets wrong: the 144/255
 /// code-length boundary, the shortest and longest match, the furthest distance, and the sizes
 /// either side of a block boundary.
-@Suite("ALS deflate writer")
+/// The time limit is not about speed — the suite runs in about ten seconds. It is so that a
+/// subprocess that stops responding fails *this suite* in five minutes with a message naming it,
+/// rather than hanging until the job's own 45-minute timeout cancels everything and reports
+/// nothing. That is exactly what happened once, and a cancelled job tells you nothing about why.
+@Suite("ALS deflate writer", .timeLimit(.minutes(5)))
 struct ALSDeflateTests {
     // MARK: - Decoding with something that is not Shelf
 
-    /// Pipes a gzip container through `/usr/bin/gzip -d`. Nil if gzip is not where it should be,
+    /// Runs a gzip container through `/usr/bin/gzip -d`. Nil if gzip is not where it should be,
     /// so this degrades to "not checked" rather than failing for the wrong reason.
+    ///
+    /// **Files, not pipes.** The obvious shape — write stdin on a background queue while blocking
+    /// on `readToEnd()` — deadlocks whenever that background write does not get to run: gzip then
+    /// waits on stdin for ever and the read never returns. `swift test` runs suites in parallel,
+    /// so on a core-constrained CI runner `DispatchQueue.global()` can be saturated by the other
+    /// suites and the write is starved, which is a hang that does not reproduce on a fast machine
+    /// with cores to spare. A file redirect has no buffer to fill and nothing to schedule, so it
+    /// cannot deadlock however loaded the machine is.
     static func systemGunzip(_ container: Data) throws -> Data? {
         let gzip = URL(fileURLWithPath: "/usr/bin/gzip")
         guard FileManager.default.isExecutableFile(atPath: gzip.path) else { return nil }
 
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("shelf-gunzip-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let inputURL = folder.appendingPathComponent("in.gz")
+        let outputURL = folder.appendingPathComponent("out")
+        let errorURL = folder.appendingPathComponent("err")
+        try container.write(to: inputURL)
+        FileManager.default.createFile(atPath: outputURL.path, contents: nil)
+        FileManager.default.createFile(atPath: errorURL.path, contents: nil)
+
+        let outputHandle = try FileHandle(forWritingTo: outputURL)
+        let errorHandle = try FileHandle(forWritingTo: errorURL)
+        defer {
+            try? outputHandle.close()
+            try? errorHandle.close()
+        }
+
         let process = Process()
         process.executableURL = gzip
-        process.arguments = ["-d", "-c"]
-        let input = Pipe()
-        let output = Pipe()
-        let errors = Pipe()
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = errors
+        process.arguments = ["-d", "-c", inputURL.path]
+        process.standardOutput = outputHandle
+        process.standardError = errorHandle
         try process.run()
-
-        // Write on another thread: a payload larger than the pipe buffer deadlocks otherwise.
-        DispatchQueue.global().async {
-            input.fileHandleForWriting.write(container)
-            try? input.fileHandleForWriting.close()
-        }
-        let decoded = try output.fileHandleForReading.readToEnd() ?? Data()
-        let stderr = try errors.fileHandleForReading.readToEnd() ?? Data()
         process.waitUntilExit()
+
+        let decoded = try Data(contentsOf: outputURL)
+        let stderr = (try? Data(contentsOf: errorURL)) ?? Data()
 
         guard process.terminationStatus == 0 else {
             Issue.record("""
