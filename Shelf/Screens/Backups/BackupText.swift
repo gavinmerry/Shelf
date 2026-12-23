@@ -98,6 +98,45 @@ enum BackupText {
 
     static let deduplicationNote =
         "Identical files are stored once, so 40 snapshots of a project cost little more than one."
+
+    // MARK: - What a manual run did (GitHub #48)
+
+    /// Counts snapshots, not projects: one project written to two destinations is two snapshots,
+    /// and saying "1 project backed up" while two copies were made would under-report the work.
+    static func summaryTitle(_ summary: BackupRunner.Summary) -> String {
+        guard summary.failures.isEmpty else {
+            let count = summary.failures.count
+            return "\(count) destination\(count == 1 ? "" : "s") could not be written"
+        }
+        if summary.written == 0 && summary.unchanged > 0 {
+            // The honest headline for the common case: nothing changed, so nothing was copied.
+            return "Already backed up"
+        }
+        if summary.written == 0 {
+            return "Nothing to back up"
+        }
+        return "Backed up \(summary.written) snapshot\(summary.written == 1 ? "" : "s")"
+    }
+
+    static func summaryMessage(_ summary: BackupRunner.Summary) -> String {
+        var parts: [String] = []
+        if summary.unchanged > 0 {
+            parts.append(
+                "\(summary.unchanged) \(summary.unchanged == 1 ? "copy was" : "copies were") "
+                + "already identical, so nothing was rewritten")
+        }
+        if summary.projectsVisited > 0 {
+            parts.append(
+                "\(summary.projectsVisited) project\(summary.projectsVisited == 1 ? "" : "s") visited")
+        }
+        for failure in summary.failures {
+            parts.append("\(failure.destinationName): \(failure.message)")
+        }
+        guard !parts.isEmpty else {
+            return "No project needed copying. Archived projects are never backed up."
+        }
+        return parts.joined(separator: ". ") + "."
+    }
 }
 
 private extension String {

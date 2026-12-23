@@ -9,7 +9,6 @@ import SwiftUI
 struct ArchiveScreen: View {
     @Environment(AppModel.self) private var model
     @State private var loader = ArchiveLoader()
-    @State private var selected: Int64?
 
     private static let threeColumnWidth: CGFloat = 1_100
 
@@ -62,7 +61,9 @@ struct ArchiveScreen: View {
     }
 
     private var current: ArchiveCandidate? {
-        if let selected { return loader.queue.first { $0.projectID == selected } }
+        if let selected = model.archiveSelection {
+            if let match = loader.queue.first(where: { $0.projectID == selected }) { return match }
+        }
         return loader.queue.first
     }
 
@@ -70,7 +71,7 @@ struct ArchiveScreen: View {
         ArchiveQueuePanel(
             candidates: loader.queue,
             selectedID: current?.projectID,
-            onSelect: { selected = $0 })
+            onSelect: { model.archiveSelection = $0 })
     }
 
     @ViewBuilder
