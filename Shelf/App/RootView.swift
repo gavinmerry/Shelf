@@ -61,7 +61,7 @@ struct RootView: View {
                     LibraryTabContent()
                 }
             case .backupsAndHealth:
-                PhaseTwoScreen(tab: .backupsAndHealth)
+                BackupsTabContent()
             case .plugins:
                 PluginsTabContent()
             case .archive:
