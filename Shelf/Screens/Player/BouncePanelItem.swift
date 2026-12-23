@@ -8,13 +8,24 @@ struct BouncePanelItem: Identifiable, Equatable, Sendable {
     let title: String
     /// When it was written: `today`, `yesterday`, `8 Nov`.
     let detail: String?
+    /// The `bounce` row this file is, when it came from one.
+    ///
+    /// A note pin belongs to a bounce *row*, not to a path (`note_pin.bounce_id`), so the panel
+    /// needs this to load or add one (GitHub #46). It stays optional because the previews and the
+    /// player bar build items straight from a URL with no database behind them — and a nil id
+    /// means "no pins here", which is the honest answer for a file the indexer has not seen.
+    ///
+    /// Deliberately **not** part of `id`: identity is still the URL, so a rescan that renumbers
+    /// rows does not look to SwiftUI like every tab was replaced.
+    let bounceID: Int64?
 
     var id: URL { url }
 
-    init(url: URL, title: String? = nil, detail: String? = nil) {
+    init(url: URL, title: String? = nil, detail: String? = nil, bounceID: Int64? = nil) {
         self.url = url
         self.title = title ?? BounceNaming.title(for: url)
         self.detail = detail
+        self.bounceID = bounceID
     }
 
     init(record: BounceRecord, now: Date = Date()) {
@@ -22,7 +33,8 @@ struct BouncePanelItem: Identifiable, Equatable, Sendable {
         self.init(
             url: url,
             title: BounceNaming.title(for: url),
-            detail: BounceNaming.day(Date(timeIntervalSince1970: record.mtime), now: now))
+            detail: BounceNaming.day(Date(timeIntervalSince1970: record.mtime), now: now),
+            bounceID: record.id)
     }
 
     /// `mix v4 · today`.
