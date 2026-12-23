@@ -12,7 +12,7 @@ final class PersistenceUITests: ShelfUITestCase {
     func testANoteATagAndAStatusSurviveARelaunch() throws {
         try launchWithLibrary(projectNames: [project])
         selectRow(project)
-        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
 
         let notes = detailPanel.textViews.firstMatch
         notes.click()
@@ -45,7 +45,7 @@ final class PersistenceUITests: ShelfUITestCase {
         relaunch()
         XCTAssertTrue(row(project).waitForExistence(timeout: 60))
         selectRow(project)
-        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
 
         XCTAssertEqual(
             detailPanel.textViews.firstMatch.value as? String, note,
@@ -64,7 +64,7 @@ final class PersistenceUITests: ShelfUITestCase {
     func testToDosSurviveARelaunchInTheOrderTheyWereAdded() throws {
         try launchWithLibrary(projectNames: [project])
         selectRow(project)
-        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
         detailPanel.buttons["Open project page \(ShelfGlyph.arrowRight)"].click()
 
         let field = app.textFields
@@ -103,14 +103,14 @@ final class PersistenceUITests: ShelfUITestCase {
     func testARatingSurvivesARelaunch() throws {
         try launchWithLibrary(projectNames: [project])
         selectRow(project)
-        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
 
         rateFiveStars()
 
         relaunch()
         XCTAssertTrue(row(project).waitForExistence(timeout: 60))
         selectRow(project)
-        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
 
         XCTAssertEqual(
             ratingControl.value as? String, "5 out of 5",

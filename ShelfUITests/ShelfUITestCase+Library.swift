@@ -150,6 +150,36 @@ extension ShelfUITestCase {
     /// The detail panel for the selected row.
     var detailPanel: XCUIElement { app.scrollViews["Selected project"] }
 
+    /// The control that reveals the panel on a narrow window. Absent when the window is wide
+    /// enough to show the panel beside the table, which is the case this never has to touch.
+    var detailsToggle: XCUIElement { app.buttons["Details"] }
+
+    /// Brings the detail panel on screen whatever the window's width.
+    ///
+    /// Below `LibraryLayout.breakpoint` the panel is no longer part of the row — it floats over
+    /// the table on request, so that a narrow window degrades deliberately instead of clipping
+    /// (GitHub #2). Tests that assert *on* the panel therefore have to ask for it, exactly as a
+    /// user on a small screen does. On a wide window the toggle does not exist and this is a
+    /// no-op, which is why it is safe to call unconditionally.
+    ///
+    /// This replaced `skipIfWindowTooNarrowForTheFullLayout`: the window being narrow is now a
+    /// supported layout rather than a reason to stop, so these tests run everywhere.
+    @discardableResult
+    func revealDetailPanelIfCollapsed(
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> Bool {
+        if detailPanel.exists { return true }
+        guard detailsToggle.waitForExistence(timeout: 10) else {
+            XCTFail(
+                "The detail panel is not showing and there is no Details toggle to reveal it",
+                file: file, line: line)
+            return false
+        }
+        detailsToggle.click()
+        return detailPanel.waitForExistence(timeout: 10)
+    }
+
     /// The selected project's star rating. Found by its accessibility label rather than by
     /// element type, which depends on how the control represents itself.
     var ratingControl: XCUIElement {

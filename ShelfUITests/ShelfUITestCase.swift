@@ -41,14 +41,18 @@ class ShelfUITestCase: XCTestCase {
 
     var window: XCUIElement { app.windows.firstMatch }
 
-    /// Shelf's Library is a 230pt sidebar, a table and a 400pt detail panel, with search and the
-    /// Phase 2 actions in the toolbar. Below roughly this width macOS collapses the toolbar into
-    /// an overflow menu and the detail panel is clipped, so anything anchored to them is
-    /// unreachable. A GitHub runner's screen is narrower than a laptop's, so skip rather than
-    /// fail: a skip reports honestly, where a silent pass would not.
+    /// Skips when the window is too narrow for **the toolbar**, which macOS collapses into an
+    /// overflow menu — putting search and the Phase 2 actions somewhere these tests cannot reach.
+    /// A GitHub runner's screen is narrower than a laptop's, so skip rather than fail: a skip
+    /// reports honestly, where a silent pass would not.
     ///
-    /// That the layout degrades this way at narrow widths is a real gap, tracked separately —
-    /// the panel should collapse deliberately rather than be cut off.
+    /// It no longer guards the **detail panel**. The panel now collapses deliberately below
+    /// `LibraryLayout.breakpoint` and is reachable through the Details toggle, so tests that need
+    /// it call `revealDetailPanelIfCollapsed()` and run at any width (GitHub #2).
+    ///
+    /// The toolbar half of #2 is still open: the remaining callers are the two search tests and
+    /// the toolbar Back up test, which need either the search field moved into the always-visible
+    /// filter bar when narrow, or a helper that drives the overflow menu.
     func skipIfWindowTooNarrowForTheFullLayout(
         _ required: CGFloat = 1_300,
         file: StaticString = #filePath,

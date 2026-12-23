@@ -78,9 +78,8 @@ final class NavigationUITests: ShelfUITestCase {
     func testTheProjectPageBackUpAndArchiveButtonsArePresentButSwitchedOff() throws {
         let project = "Night Bus Home"
         try launchWithLibrary(projectNames: [project])
-        try skipIfWindowTooNarrowForTheFullLayout()
         selectRow(project)
-        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
         detailPanel.buttons["Open project page \(ShelfGlyph.arrowRight)"].click()
 
         let backUpNow = app.buttons["Back up now"]

@@ -11,7 +11,7 @@ final class LibrarySelectionUITests: ShelfUITestCase {
         selectRow("Night Bus Home")
 
         XCTAssertTrue(
-            detailPanel.waitForExistence(timeout: 10),
+            revealDetailPanelIfCollapsed(),
             "Clicking a row should open the detail panel")
         waitUntil("The detail panel should be showing Night Bus Home") {
             self.panelProject(among: self.names) == "Night Bus Home"
@@ -31,6 +31,7 @@ final class LibrarySelectionUITests: ShelfUITestCase {
         try launchWithLibrary(projectNames: names)
 
         selectRow("Night Bus Home")
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
         waitUntil("The detail panel should be showing Night Bus Home") {
             self.panelProject(among: self.names) == "Night Bus Home"
         }
@@ -56,7 +57,12 @@ final class LibrarySelectionUITests: ShelfUITestCase {
         let three = names + ["Velvet Tunnel"]
         try launchWithLibrary(projectNames: three)
 
+        // Revealed *before* the row is clicked, deliberately. On a narrow window the toggle is a
+        // button, and clicking it takes keyboard focus away from the table — which is the one
+        // thing this test cannot afford, since it then sends arrow keys to the focused list.
+        // Selecting the row afterwards puts focus back where it belongs.
         let ordered = rowOrder(of: three)
+        revealDetailPanelIfCollapsed()
         selectRow(ordered[0])
         waitUntil("The detail panel should be showing \(ordered[0])") {
             self.panelProject(among: three) == ordered[0]
@@ -81,9 +87,13 @@ final class LibrarySelectionUITests: ShelfUITestCase {
         relaunch()
         XCTAssertTrue(row(names[0]).waitForExistence(timeout: 60))
 
+        // A wide window shows the panel with nothing clicked, which is the behaviour this test is
+        // really about. A narrow one holds it behind the Details toggle by design (#2), so the
+        // assertion that matters either way is that a project is *selected* on arrival and the
+        // panel describes it — not that the panel occupies the window.
         XCTAssertTrue(
-            detailPanel.waitForExistence(timeout: 15),
-            "The detail panel should be showing without clicking anything")
+            revealDetailPanelIfCollapsed(),
+            "The detail panel should be showing, or reachable, without selecting anything")
         guard let shown = panelProject(among: names) else {
             return XCTFail("The detail panel is showing no project from the library")
         }

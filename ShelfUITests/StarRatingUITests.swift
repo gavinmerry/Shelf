@@ -12,7 +12,7 @@ final class StarRatingUITests: ShelfUITestCase {
     func testTheRatingIsReadableThroughTheInterface() throws {
         try launchWithLibrary(projectNames: [project])
         selectRow(project)
-        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
 
         let stars = ratingControl
         XCTAssertTrue(stars.waitForExistence(timeout: 10), "The panel should offer a star rating")

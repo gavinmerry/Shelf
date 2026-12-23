@@ -41,7 +41,7 @@ final class MissingSamplesUITests: ShelfUITestCase {
             "A project with missing samples must not also claim they were all found")
 
         selectRow(project)
-        XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
+        XCTAssertTrue(revealDetailPanelIfCollapsed())
         XCTAssertTrue(
             detailPanel.staticTexts["5 missing"].exists,
             "The detail panel should repeat the count")
