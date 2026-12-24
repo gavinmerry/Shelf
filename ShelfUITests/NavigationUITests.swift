@@ -70,9 +70,10 @@ final class NavigationUITests: ShelfUITestCase {
     /// the library rather than about Phase 2 not existing yet (#48).
     func testTheToolbarBackUpButtonIsOffWithAnEmptyLibrary() throws {
         waitForLaunch()
-        try skipIfToolbarButtonsAreInTheOverflowMenu()
 
-        let backUp = app.buttons["Back up"]
+        // No width skip: Back up moves into the filter bar rather than into the `»` overflow
+        // menu on a narrow window, so it is addressable at every width (GitHub #78).
+        let backUp = backUpButton()
         XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should show Back up")
         XCTAssertFalse(
             backUp.isEnabled,
@@ -84,9 +85,8 @@ final class NavigationUITests: ShelfUITestCase {
     /// to be wired.
     func testTheToolbarBackUpButtonIsLiveOnceThereIsAProject() throws {
         try launchWithLibrary(projectNames: ["Night Bus Home"])
-        try skipIfToolbarButtonsAreInTheOverflowMenu()
 
-        let backUp = app.buttons["Back up"]
+        let backUp = backUpButton()
         XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should show Back up")
         waitUntil("Back up should be enabled once a project is indexed", timeout: 30) {
             backUp.isEnabled

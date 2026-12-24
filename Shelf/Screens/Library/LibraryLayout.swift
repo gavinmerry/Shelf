@@ -78,15 +78,17 @@ enum LibraryLayout {
         return width < fullLayoutMinimumWidth
     }
 
-    /// Whether search has to move out of the toolbar and into the filter bar.
+    /// Whether the toolbar's Library-specific items have to move into the filter bar — search, the
+    /// scan status and **Back up** (GitHub #2, #78).
     ///
     /// The same breakpoint as the panel, deliberately. They are different failures — the panel runs
     /// out of room between the sidebar and the table's columns, while macOS folds toolbar items
     /// into a `»` menu based on what the whole toolbar carries — but the Library fills the window,
     /// so the two widths are within a few points of each other, and inventing a second constant to
     /// express that would be a number with nothing behind it. One breakpoint: below it the layout
-    /// is the narrow one, and search lives in the filter bar where it is always reachable.
-    static func movesSearchToFilterBar(contentWidth width: CGFloat) -> Bool {
+    /// is the narrow one, and the things that would vanish into `»` live in the filter bar instead,
+    /// where they are always reachable.
+    static func movesToolbarItemsToFilterBar(contentWidth width: CGFloat) -> Bool {
         collapsesDetailPanel(contentWidth: width)
     }
 }

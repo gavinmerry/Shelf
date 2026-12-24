@@ -74,15 +74,17 @@ struct LibraryLayoutTests {
     @Test("An unmeasured width is not narrow")
     func doesNotCollapseBeforeMeasuring() {
         #expect(!LibraryLayout.collapsesDetailPanel(contentWidth: 0))
-        #expect(!LibraryLayout.movesSearchToFilterBar(contentWidth: 0))
+        #expect(!LibraryLayout.movesToolbarItemsToFilterBar(contentWidth: 0))
     }
 
-    /// Search and the panel move together. They are different failures, but at the same width —
-    /// stated as a test so a future second breakpoint has to be a deliberate change.
-    @Test("Search moves at the same width the panel collapses at", arguments: [900.0, 1_500.0, 1_700.0, 2_400.0])
-    func searchMovesWithThePanel(width: CGFloat) {
+    /// The toolbar's items and the panel move together. They are different failures, but at the
+    /// same width — stated as a test so a future second breakpoint has to be a deliberate change.
+    @Test(
+        "Toolbar items move at the same width the panel collapses at",
+        arguments: [900.0, 1_500.0, 1_700.0, 2_400.0])
+    func toolbarItemsMoveWithThePanel(width: CGFloat) {
         #expect(
-            LibraryLayout.movesSearchToFilterBar(contentWidth: width)
+            LibraryLayout.movesToolbarItemsToFilterBar(contentWidth: width)
                 == LibraryLayout.collapsesDetailPanel(contentWidth: width))
     }
 
