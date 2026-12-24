@@ -175,12 +175,46 @@ struct StoredOutputDeviceTests {
         #expect(settings.outputSelection == .device(uid: "Scarlett-2i2"))
 
         // A second model over the same database is the next launch.
-        let reloaded = SettingsModel()
-        // The write is a detached task, so give it a moment to land rather than assuming it has.
-        try await Task.sleep(for: .milliseconds(300))
-        await reloaded.load(from: database)
+        let reloaded = try await Self.reload(database, until: .device(uid: "Scarlett-2i2"))
 
-        #expect(reloaded.outputSelection == .device(uid: "Scarlett-2i2"))
+        #expect(reloaded == .device(uid: "Scarlett-2i2"))
+    }
+
+    /// The ordering, asserted so it cannot regress quietly.
+    ///
+    /// Each write used to be its own unordered `Task`, so two edits to the same key in quick
+    /// succession raced and the *older* value could land last — picking a device and then going
+    /// back to "Same as system" could persist the device, while the UI went on showing "Same as
+    /// system". Only a relaunch revealed it.
+    ///
+    /// **This test and `clearingPersists` are a pair, and neither is sufficient alone.** The
+    /// reordering only happens under contention: run either suite on its own and an unordered
+    /// implementation passes, because `Task { @MainActor }` bodies created in order do run in
+    /// order when nothing else wants the actor. Measured against the unordered write with the full
+    /// 175-test suite, this one caught it in three runs of four and `clearingPersists` in two, and
+    /// between them every run was caught; with the ordering in place both passed every time.
+    ///
+    /// So: twenty-four alternating writes rather than two because more writes means more chances
+    /// to be overtaken, not because it makes the test deterministic. It is not. What makes it a
+    /// usable guard is that the suite always runs as a suite — and that it has no false failures
+    /// in the other direction, which is the half that matters for a red build.
+    @Test("Rapid edits to one preference land in order")
+    func rapidEditsLandInOrder() async throws {
+        let database = try makeDatabase()
+        let settings = SettingsModel()
+        await settings.load(from: database)
+
+        for index in 0..<24 {
+            settings.setOutputDeviceUID(index.isMultiple(of: 2) ? "device-\(index)" : nil)
+        }
+        await settings.drainPendingWrites()
+
+        let reloaded = SettingsModel()
+        await reloaded.load(from: database)
+        #expect(
+            reloaded.values.outputDeviceUID == nil,
+            "The last edit set it to nil, so nil is what the next launch must read")
+        #expect(settings.values.outputDeviceUID == nil, "And what this session shows, too")
     }
 
     /// Clearing it goes back to the system default, both in force and on disk.
@@ -192,11 +226,37 @@ struct StoredOutputDeviceTests {
         settings.setOutputDeviceUID("Scarlett-2i2")
 
         settings.setOutputDeviceUID(nil)
-        try await Task.sleep(for: .milliseconds(300))
 
-        let reloaded = SettingsModel()
-        await reloaded.load(from: database)
-        #expect(reloaded.outputSelection == .systemDefault)
+        let reloaded = try await Self.reload(database, until: .systemDefault)
+
+        #expect(reloaded == .systemDefault)
+    }
+
+    /// Reads the preference back the way the next launch would, polling until the write has landed.
+    ///
+    /// `SettingsModel.write` dispatches a detached task, so the value is not on disk when
+    /// `setOutputDeviceUID` returns. A fixed sleep was the obvious thing and was wrong: 300ms
+    /// passed on a quiet machine and failed under a parallel test run — which is precisely the
+    /// shape of flake #72 is about, so it would have been poor form to ship one here.
+    ///
+    /// Polls for the expected value rather than for "any change", and returns whatever it last saw
+    /// when the deadline passes, so a wrong value fails the caller's assertion with the real
+    /// answer rather than timing out with none.
+    private static func reload(
+        _ database: ShelfDatabase,
+        until expected: AudioOutputSelection,
+        timeout: TimeInterval = 10
+    ) async throws -> AudioOutputSelection {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = AudioOutputSelection.systemDefault
+        repeat {
+            let model = SettingsModel()
+            await model.load(from: database)
+            last = model.outputSelection
+            if last == expected { return last }
+            try await Task.sleep(for: .milliseconds(50))
+        } while Date() < deadline
+        return last
     }
 
     /// The player accepts what it is given. Cheap to assert and it is the far end of the chain:
