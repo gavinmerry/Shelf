@@ -18,6 +18,22 @@ struct LibraryScreen: View {
     }
 
     var body: some View {
+        // The screen measures itself and tells the model, because the *window toolbar* has to
+        // react to the same width — search moves into the filter bar when there is no room for it
+        // up there — and the toolbar is attached in `RootView`, outside any screen (GitHub #2).
+        layout
+            .background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { model.setLibraryContentWidth(proxy.size.width) }
+                        .onChange(of: proxy.size.width) { _, width in
+                            model.setLibraryContentWidth(width)
+                        }
+                }
+            }
+    }
+
+    private var layout: some View {
         HStack(spacing: 0) {
             LibrarySidebar()
 
@@ -45,17 +61,30 @@ struct LibraryScreen: View {
             }
             .frame(maxWidth: .infinity)
 
-            if let selected = selectedRow {
+            // Below the breakpoint the panel comes off the screen rather than being cut off, and
+            // comes back on a toggle — pushing the table narrower rather than floating over it, so
+            // the rows underneath stay clickable.
+            if let selected = selectedRow, showsDetailPanel {
                 LibraryDetailPanel(row: selected)
             }
         }
         .background(ShelfColor.background)
+        // Widening the window has to put the panel back on its own: otherwise the toggle is a
+        // hidden mode that silently keeps it hidden on a window that has room for it.
+        .onChange(of: model.libraryIsNarrow) { _, isNarrow in
+            if !isNarrow { model.showsDetailPanelWhenNarrow = false }
+        }
         .onChange(of: selection) { _, id in model.selectedProjectID = id }
         .task { if selection == nil { selection = rows.first?.id } }
         .task {
             thumbnails.connect(to: StoredPeaksThumbnailSource(store: model.database.library))
         }
         .onDisappear { thumbnails.stopRechecking() }
+    }
+
+    /// The panel is on unless the window is too narrow for it and the user has not asked for it.
+    private var showsDetailPanel: Bool {
+        !model.libraryIsNarrow || model.showsDetailPanelWhenNarrow
     }
 
     /// The row play button: load that project's newest bounce, or toggle if it is already loaded.

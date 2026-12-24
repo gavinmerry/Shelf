@@ -73,22 +73,35 @@ final class LibrarySelectionUITests: ShelfUITestCase {
             }
     }
 
-    /// A cold start on an already-indexed library arrives with a project in the panel, so the
+    /// A cold start on an already-indexed library arrives with a project selected, so the
     /// right-hand side of the window is never blank for no reason.
+    ///
+    /// The *selection* is what is asserted first, because that is what holds at every window
+    /// width. On a window too narrow for the full layout the panel is deliberately off screen
+    /// (GitHub #2) — it is behind **Show details**, which is not the same thing as blank for no
+    /// reason — so the panel is checked after revealing it. This is the one test in the suite that
+    /// expects the panel without clicking a row, so it is the one place `selectRow` does not
+    /// already do the revealing.
     func testRelaunchingArrivesWithAProjectAlreadySelected() throws {
         try launchWithLibrary(projectNames: names)
 
         relaunch()
         XCTAssertTrue(row(names[0]).waitForExistence(timeout: 60))
 
+        let selected = names.first { isRowSelected($0) }
+        XCTAssertNotNil(
+            selected,
+            "A relaunch should arrive with a project selected, without clicking anything")
+
+        revealDetailPanelIfNarrow()
         XCTAssertTrue(
             detailPanel.waitForExistence(timeout: 15),
-            "The detail panel should be showing without clicking anything")
+            "The detail panel should be showing the selected project")
         guard let shown = panelProject(among: names) else {
             return XCTFail("The detail panel is showing no project from the library")
         }
-        XCTAssertTrue(
-            isRowSelected(shown),
-            "The row for \(shown) should be the selected one, since its panel is showing")
+        XCTAssertEqual(
+            shown, selected,
+            "The panel should be showing the row that is selected")
     }
 }

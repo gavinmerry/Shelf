@@ -8,7 +8,13 @@ import SwiftUI
 struct LibraryFilterBar: View {
     @Environment(AppModel.self) private var model
 
+    private var showsSearch: Bool {
+        LibraryLayout.movesSearchToFilterBar(contentWidth: model.libraryContentWidth)
+    }
+
     var body: some View {
+        @Bindable var model = model
+
         HStack(spacing: ShelfMetrics.Spacing.m) {
             Text(model.libraryFilter.screenTitle)
                 .shelfFont(.screenTitle)
@@ -19,6 +25,19 @@ struct LibraryFilterBar: View {
                 .foregroundStyle(ShelfColor.muted)
 
             Spacer(minLength: ShelfMetrics.Spacing.l)
+
+            // Search lands here when the window is too narrow for the toolbar to hold it, rather
+            // than folding into macOS's `»` overflow menu (GitHub #2). Same binding and same focus
+            // counter, so `/` and Edit ▸ Find reach it in either position.
+            if showsSearch {
+                ShelfSearchField(
+                    text: $model.searchText,
+                    prompt: "Search projects\(ShelfGlyph.ellipsis)",
+                    label: "Search",
+                    height: ShelfMetrics.Height.chip,
+                    focusRequests: model.searchFocusRequests)
+                .frame(minWidth: 180, idealWidth: 240, maxWidth: 300)
+            }
 
             Button {
                 model.rescan()

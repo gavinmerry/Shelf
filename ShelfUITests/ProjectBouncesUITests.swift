@@ -214,7 +214,7 @@ final class ProjectBouncesUITests: ShelfUITestCase {
     ) {
         selectRow(project, file: file, line: line)
         XCTAssertTrue(detailPanel.waitForExistence(timeout: 15), file: file, line: line)
-        // No `skipIfWindowTooNarrowForTheFullLayout` here. The window opens at its 1000pt
+        // No width skip here. The window opens at its 1000pt
         // minimum, so that guard skips rather than runs on most screens — and what it protects
         // against, a clipped toolbar, is not on the path these tests take. The detail panel's
         // link is reachable at 1000pt; only the toolbar collapses.

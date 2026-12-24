@@ -273,7 +273,15 @@ extension ShelfUITestCase {
         let deadline = Date().addingTimeInterval(30)
         repeat {
             if label.isHittable { label.click() }
-            if isRowSelected(name) { return }
+            if isRowSelected(name) {
+                // Selecting a row is exactly when the detail panel is wanted, and on a narrow
+                // window it is hidden behind Show details (GitHub #2). Done here rather than in
+                // three dozen tests, and after the selection is confirmed so clicking the toolbar
+                // does not fight the loop above. `isRowSelected` reads the table's own selection,
+                // not the panel, so it is answerable either way.
+                revealDetailPanelIfNarrow()
+                return
+            }
             Thread.sleep(forTimeInterval: 0.4)
         } while Date() < deadline
 
@@ -385,7 +393,10 @@ enum ShelfGlyph {
 }
 
 extension ShelfUITestCase {
-    /// Search lives in the toolbar, which macOS collapses on a narrow screen.
+    /// Search used to live only in the toolbar, which macOS collapses on a narrow screen, so this
+    /// skipped. It now moves into the filter bar below the breakpoint and is reachable at every
+    /// width, so there is nothing left to skip for (GitHub #2) — the name is kept so the two
+    /// search tests read unchanged.
     @MainActor
     @discardableResult
     func launchWithLibraryThenRequireToolbar(
@@ -393,8 +404,6 @@ extension ShelfUITestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws -> URL {
-        let library = try launchWithLibrary(projectNames: projectNames, file: file, line: line)
-        try skipIfWindowTooNarrowForTheFullLayout(file: file, line: line)
-        return library
+        try launchWithLibrary(projectNames: projectNames, file: file, line: line)
     }
 }
