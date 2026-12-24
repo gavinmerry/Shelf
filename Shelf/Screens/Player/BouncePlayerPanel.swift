@@ -49,6 +49,10 @@ struct BouncePlayerPanel: View {
     /// rather than showing an empty list that cannot be added to.
     var notePins: NotePinStore?
 
+    /// Optional for the same reason `notePins` is: the previews have no window behind them. When
+    /// it is absent the output menu falls back to setting the player directly.
+    @Environment(SettingsModel.self) private var settings: SettingsModel?
+
     @State private var pins: [NotePinRecord] = []
     /// The timestamp a composer is open for. Non-nil means the sheet is up.
     @State private var composingAt: Double?
@@ -161,6 +165,7 @@ struct BouncePlayerPanel: View {
             WaveformRuler(duration: transport.duration)
             seekControls
             if canPin || !pins.isEmpty { notePinSection }
+            fileRow
         }
         // A floor so the waveform cannot be squeezed to nothing once the meters stop shrinking.
         .frame(minWidth: 240, maxWidth: .infinity)
@@ -206,6 +211,96 @@ struct BouncePlayerPanel: View {
             timeReadout
         }
         .disabled(selection == nil)
+    }
+
+    /// What the bounce is as a file, and a way to it (GitHub #9).
+    ///
+    /// The panel used to say nothing about the file beyond a tooltip on its tab, so the one screen
+    /// where a mix gets judged could not answer "is this the 48k master or the 44.1k rough".
+    @ViewBuilder
+    private var fileRow: some View {
+        if let facts = fileFacts {
+            HStack(spacing: ShelfMetrics.Spacing.m) {
+                Text(facts.summary)
+                    .shelfNumeric(.micro)
+                    .foregroundStyle(ShelfColor.muted)
+                    .lineLimit(1)
+                    .help(selection?.path ?? "")
+                Spacer(minLength: ShelfMetrics.Spacing.m)
+                outputDeviceMenu
+                Button("Show in Finder") {
+                    if let selection { FolderPicker.revealInFinder(selection.path) }
+                }
+                .buttonStyle(.shelfActionSecondary)
+                .disabled(selection == nil)
+            }
+            .padding(.top, ShelfMetrics.Spacing.s)
+        }
+    }
+
+    /// Whichever facts are known. The size is read from disk; the rate and channel count come from
+    /// the analysis, so they are absent until it finishes and the row shows what it has rather than
+    /// waiting for all of it.
+    private var fileFacts: BounceFileFacts? {
+        guard let selection else { return nil }
+        let properties = store.analyzed(selection)?.analysis.properties
+        return BounceFileFacts.forFile(
+            at: selection,
+            sampleRate: properties?.sampleRate,
+            channelCount: properties?.channelCount)
+    }
+
+    /// The same choice as Settings ▸ Bounces & audio, where it is easy to miss and a long way from
+    /// the thing being listened to. Switching monitors mid-comparison is exactly the sort of thing
+    /// that happens here, so it belongs on this screen too (GitHub #9).
+    private var outputDeviceMenu: some View {
+        Menu {
+            Picker("Output device", selection: outputBinding) {
+                Text(systemDefaultLabel).tag(AudioOutputSelection.systemDefault)
+                ForEach(player.outputDevices) { device in
+                    Text(device.name).tag(AudioOutputSelection.device(uid: device.id))
+                }
+                if let missing = player.outputSelection.uid,
+                   !player.outputDevices.contains(where: { $0.id == missing }) {
+                    // A chosen device that is not connected still has to show, or the menu would
+                    // look as though "same as system" were selected and quietly become true on the
+                    // next edit.
+                    Text("Chosen device, not connected").tag(AudioOutputSelection.device(uid: missing))
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(outputDeviceLabel, systemImage: "hifispeaker")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Which device Shelf plays bounces through. It never touches Live\(ShelfGlyph.apostrophe)s audio settings.")
+    }
+
+    private var systemDefaultLabel: String {
+        guard let name = AudioOutputDevices.systemDefault()?.name else { return "Same as system" }
+        return "Same as system (\(name))"
+    }
+
+    private var outputDeviceLabel: String {
+        player.effectiveOutputDevice?.name ?? "Output"
+    }
+
+    /// Writes the preference, not the player: the window applies the preference to the player, so
+    /// going through the store is what keeps this menu and Settings showing the same thing — and
+    /// what makes the choice survive a relaunch.
+    private var outputBinding: Binding<AudioOutputSelection> {
+        Binding(
+            get: { settings?.outputSelection ?? player.outputSelection },
+            set: { selection in
+                if let settings {
+                    settings.setOutputDeviceUID(selection.uid)
+                } else {
+                    // No preferences behind this panel — the previews. Still worth honouring, so
+                    // the control is not dead in them.
+                    player.outputSelection = selection
+                }
+            })
     }
 
     /// The list under the ruler, and whatever went wrong last time.

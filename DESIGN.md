@@ -124,6 +124,11 @@ A key Shelf has no use for in the current state is declined rather than swallowe
     (GitHub #9).
   - Meter panel: integrated and short-term LUFS, true peak, loudness range, stereo correlation, and the difference from the A/B bounce.
   - **A/B with** another bounce, with **Match loudness** (gain-matches by integrated LUFS so the louder mix doesn't win by default).
+  - **The file:** type, sample rate, channels and size (`WAV · 48 kHz · Stereo · 42.1 MB`), **Show in
+    Finder**, and the **output device**. Facts that are not known yet are left out rather than shown
+    as zero — analysis runs in the background, so the row exists before the rate does. The device
+    picker writes the same preference Settings does, so the two always agree and the choice survives
+    a relaunch (GitHub #9).
 - **SoundCloud strip** for the selected bounce (see 8): status ("on SoundCloud · Private"), **Copy secret link**, **Open on SoundCloud**, **Upload…**.
 - **Tracks in vN:** colour, name (grouped tracks indented), type, devices (missing plugins in red), clip count.
 - **To-do checklist** and free-text notes.

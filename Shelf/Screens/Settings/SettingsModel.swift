@@ -25,6 +25,15 @@ final class SettingsModel {
     private(set) var isLoaded = false
     private(set) var writeFailure: String?
 
+    /// The stored output device as the player wants it (GitHub #70).
+    ///
+    /// Here rather than in the Settings screen because the player belongs to the *window*, not to
+    /// a screen that only exists while Settings is open — which is how the preference came to be
+    /// written and never read.
+    var outputSelection: AudioOutputSelection {
+        AudioOutputSelection(storedUID: values.outputDeviceUID)
+    }
+
     @ObservationIgnored private var store: SettingsStore?
 
     func load(from database: ShelfDatabase) async {
@@ -58,6 +67,15 @@ final class SettingsModel {
                 self.write(newValue, for: key)
                 onChange?()
             })
+    }
+
+    /// Sets the output device from somewhere that is not a `Binding` — the project page's own
+    /// menu (GitHub #9). Writes through the same path as the Settings picker, so the two always
+    /// agree and the choice survives a relaunch.
+    func setOutputDeviceUID(_ uid: String?) {
+        guard values.outputDeviceUID != uid else { return }
+        values.outputDeviceUID = uid
+        write(uid, for: SettingsKeys.outputDeviceUID)
     }
 
     func dismissWriteFailure() {

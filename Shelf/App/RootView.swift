@@ -15,6 +15,11 @@ struct RootView: View {
     /// One backup runner for the whole window, for the same reason: a run started from the
     /// project page must not be abandoned by navigating away from it.
     @State private var backups = BackupRunner()
+    /// And the preferences, which used to live inside `SettingsScreen` as `@State` — so they did
+    /// not exist until Settings was opened, and the output device the user chose there reached
+    /// nothing at all (GitHub #70). The player is a window-wide thing; the preferences that steer
+    /// it have to be too.
+    @State private var settings = SettingsModel()
 
     var body: some View {
         @Bindable var model = model
@@ -39,6 +44,13 @@ struct RootView: View {
                 .environment(player)
                 .environment(analysisStore)
                 .environment(backups)
+                .environment(settings)
+                // Applied on arrival as well as on change, so the device chosen in a previous
+                // session is in force before the first bounce plays rather than after the first
+                // edit. `BouncePlayer` ignores a selection equal to the one it already has.
+                .onChange(of: settings.outputSelection, initial: true) { _, selection in
+                    player.outputSelection = selection
+                }
                 // Lets the player read an analysis the indexer already stored, instead of
                 // measuring the file again every time play is pressed.
                 .task { analysisStore.connect(to: StoredBounceAnalysisLoader(store: model.database.library)) }
@@ -64,6 +76,7 @@ struct RootView: View {
         .background(ShelfColor.background)
         .toolbar { toolbar }
         .task { await model.start() }
+        .task { await settings.load(from: model.database) }
         // The runner needs the model's database, which `@State` cannot reach at init.
         .task { backups.configure(database: model.database) }
         .animation(.default, value: model.scan.isRunning)
