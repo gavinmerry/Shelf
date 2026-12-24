@@ -99,6 +99,46 @@ enum BackupText {
         return "\(date.formatted(.dateTime.day().month(.abbreviated).year())) \(time)"
     }
 
+    /// The Library's BACKUP column (DESIGN.md §3.1, GitHub #59).
+    ///
+    /// The decision is `BackupChangeState`'s, in ShelfCore, so the column and the automatic
+    /// triggers cannot disagree about whether a project needs backing up — which they would if the
+    /// column read the dates for itself. Only the wording is here.
+    ///
+    /// Two of §3.1's five states are deliberately absent. **"On NAS + cloud"** needs to know
+    /// *which* destinations hold a project, and `ProjectBackupFacts` carries one date across all of
+    /// them; **"Ready to archive"** is a judgement about a finished project, not about its backups.
+    /// Both are tracked separately rather than faked from what is here.
+    static func backupColumn(
+        _ state: BackupChangeState,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
+        switch state {
+        case .archived: ShelfGlyph.emDash
+        case .neverBackedUp: "Never"
+        case .changed: "Changed since backup"
+        case let .backedUp(at): timelineStamp(at, now: now, calendar: calendar)
+        }
+    }
+
+    /// What the column's text is explaining, for the tooltip. The column is narrow and three of
+    /// these four need a sentence.
+    static func backupColumnHelp(_ state: BackupChangeState) -> String {
+        switch state {
+        case .archived:
+            "Archived projects are not backed up \(ShelfGlyph.emDash) the archive zip holds them."
+        case .neverBackedUp:
+            "No destination has ever been confirmed to hold this project."
+        case let .changed(at):
+            at == nil
+                ? "The scan has recorded no change times for this project, so Shelf assumes it needs backing up."
+                : "This project has been saved since a destination was last confirmed to hold it."
+        case .backedUp:
+            "A destination was confirmed to hold this project\(ShelfGlyph.apostrophe)s current files."
+        }
+    }
+
     static func files(_ count: Int) -> String {
         "\(ShelfFormat.count(count)) \(count == 1 ? "file" : "files")"
     }

@@ -45,6 +45,13 @@ final class AppModel {
     // MARK: - Library
 
     private(set) var projects: [LibraryStore.ProjectSummary] = []
+    /// What the Library's BACKUP column shows, per project (DESIGN.md §3.1, GitHub #59).
+    ///
+    /// Kept beside `projects` and refreshed with them, because it answers a question about those
+    /// same rows and the table draws it per row — a per-row read would be 200 queries to render a
+    /// table. Empty until the first reload, which the column shows as a dash rather than as
+    /// "Never": not yet asked is not the same as never backed up.
+    private(set) var backupFacts: [Int64: ProjectBackupFacts] = [:]
     private(set) var statusCounts: [ProjectStatus: Int] = [:]
     private(set) var tags: [TagCount] = []
     private(set) var libraryFolders: [LibraryFolderRecord] = []
@@ -161,8 +168,12 @@ final class AppModel {
             async let folders = library.libraryFolders()
             async let allTags = userData.allTags()
             async let scannedAt = settings.value(for: AppSettingsKeys.lastScanFinishedAt)
+            async let facts = ProjectBackupFactsReader(database: database).facts()
 
             projects = try await summaries
+            backupFacts = Dictionary(
+                try await facts.map { ($0.projectID, $0) },
+                uniquingKeysWith: { first, _ in first })
             statusCounts = try await counts
             libraryFolders = try await folders
             tags = try await allTags
@@ -176,6 +187,18 @@ final class AppModel {
 
         watcher.setProjectFolders(projects.map(\.project.folderPath))
         reloadPluginAvailability()
+    }
+
+    /// The column's state for one row, or nil before the first reload has answered.
+    func backupState(projectID: Int64) -> BackupChangeState? {
+        backupFacts[projectID]?.changeState
+    }
+
+    /// The N in §3.1's "Back up N changed". Nil until the facts are in, so the button reads
+    /// "Back up" rather than claiming zero projects need it.
+    var changedProjectCount: Int? {
+        guard !backupFacts.isEmpty else { return nil }
+        return BackupSchedule.changedCount(Array(backupFacts.values))
     }
 
     private func reloadPluginAvailability() {

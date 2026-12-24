@@ -82,11 +82,8 @@ struct LibraryTable: View {
             }
             .width(130)
 
-            TableColumn("BACKUP") { _ in
-                Text(ShelfGlyph.emDash)
-                    .shelfFont(.small)
-                    .foregroundStyle(ShelfColor.muted)
-                    .help("Backups arrive in Phase 2")
+            TableColumn("BACKUP") { row in
+                backupCell(row)
             }
             .width(120)
         }
@@ -107,6 +104,37 @@ struct LibraryTable: View {
         .onChange(of: selection) { _, _ in isFocused = true }
         .scrollContentBackground(.hidden)
         .background(ShelfColor.background)
+    }
+
+    /// The BACKUP column (DESIGN.md §3.1, GitHub #59).
+    ///
+    /// A dash while the facts are still being read, not "Never": the two look the same to a
+    /// reader and mean opposite things, and a library that flashed red on every launch before
+    /// settling would be the kind of false alarm principle 7 exists to prevent.
+    @ViewBuilder
+    private func backupCell(_ row: LibraryRow) -> some View {
+        if let state = model.backupState(projectID: row.id) {
+            Text(BackupText.backupColumn(state))
+                .shelfFont(.small)
+                .foregroundStyle(backupColour(state))
+                .lineLimit(1)
+                .help(BackupText.backupColumnHelp(state))
+        } else {
+            Text(ShelfGlyph.emDash)
+                .shelfFont(.small)
+                .foregroundStyle(ShelfColor.muted)
+                .help("Shelf has not worked out this project\(ShelfGlyph.apostrophe)s backup state yet.")
+        }
+    }
+
+    /// Red for never, amber for changed (DESIGN.md §2's tokens). A confirmed time is not news, so
+    /// it is drawn as muted as the dash — only the two states that need acting on get a colour.
+    private func backupColour(_ state: BackupChangeState) -> Color {
+        switch state {
+        case .neverBackedUp: ShelfColor.danger.foreground
+        case .changed: ShelfColor.warning.foreground
+        case .archived, .backedUp: ShelfColor.muted
+        }
     }
 
     @ViewBuilder

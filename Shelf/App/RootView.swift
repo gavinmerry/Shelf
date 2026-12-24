@@ -162,7 +162,14 @@ struct RootView: View {
             Button {
                 backups.backUpEveryProject()
             } label: {
-                Label("Back up", systemImage: "externaldrive.badge.timemachine")
+                // "Back up N changed" once the facts are in, as the mockup draws it (DESIGN.md
+                // §3.1, GitHub #59). Plain "Back up" until then, and when nothing has changed:
+                // the button still works — a manual run is deliberately unfiltered — so offering
+                // "Back up 0 changed" would read as a disabled button that is not.
+                Label(
+                    model.changedProjectCount.map { $0 > 0 ? "Back up \($0) changed" : "Back up" }
+                        ?? "Back up",
+                    systemImage: "externaldrive.badge.timemachine")
             }
             .buttonStyle(.shelf(.primary))
             .disabled(backups.isRunning || !backups.isReady || model.projects.isEmpty)

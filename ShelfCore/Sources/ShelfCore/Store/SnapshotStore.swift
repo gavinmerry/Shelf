@@ -129,6 +129,59 @@ public struct SnapshotStore: Sendable {
         }
     }
 
+    /// The newest confirmation per project, across every destination — the other half of
+    /// `ProjectBackupFacts` (GitHub #59).
+    ///
+    /// `MAX(COALESCE(verified_at, created_at))` is `ProjectBackupFacts.lastConfirmed` written as
+    /// SQL, so one definition of "confirmed" covers both the per-row and the whole-library path. A
+    /// run that ends `unchanged` writes no new row and can only record "still identical, checked
+    /// just now" by stamping `verified_at`, which is why the coalesce is that way round.
+    ///
+    /// Grouped in SQLite rather than by fetching every snapshot row: the Library asks this once to
+    /// draw a table, and a project with a long history has a row per run per destination. The
+    /// dates are `.datetime` columns, which GRDB stores as fixed-width `YYYY-MM-DD HH:MM:SS.SSS`,
+    /// so SQLite's `MAX` over them is chronological. `latestConfirmationsAgreeWithLastConfirmed`
+    /// pins that rather than leaving it to be assumed.
+    ///
+    /// **The newest across destinations, not the oldest.** The answer means "when was this last
+    /// confirmed safe somewhere", which is what the column's time shows. Taking the oldest would
+    /// mark a project changed whenever any one destination lagged — including unplugged ones — so
+    /// "Back up N changed" would count projects already safe on the main drive. Saying *which*
+    /// destinations hold it ("On NAS + cloud", DESIGN.md §3.1) needs a per-destination answer that
+    /// `ProjectBackupFacts` has nowhere to put; tracked separately.
+    public func latestConfirmations() async throws -> [String: Date] {
+        try await pool.read { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: #"""
+                    SELECT backup_id, MAX(COALESCE(verified_at, created_at)) AS confirmed
+                    FROM snapshot
+                    GROUP BY backup_id
+                    """#)
+            var confirmations: [String: Date] = [:]
+            for row in rows {
+                guard let backupID = String.fromDatabaseValue(row["backup_id"]),
+                      let confirmed = Date.fromDatabaseValue(row["confirmed"])
+                else { continue }
+                confirmations[backupID] = confirmed
+            }
+            return confirmations
+        }
+    }
+
+    /// Every project's backup identity, keyed by the folder it was minted for. Snapshots are filed
+    /// under `backup_id`, so this is how a project row reaches its own backup history.
+    ///
+    /// The keys are as `adoptIdentity` stored them, which is `PathKey.normalise`d — trailing slash
+    /// off, Unicode composed. A caller joining on a path from elsewhere has to normalise it too.
+    public func identitiesByFolderPath() async throws -> [String: ProjectBackupIdentity] {
+        try await pool.read { db in
+            let identities = try ProjectBackupIdentity.fetchAll(
+                db, sql: "SELECT * FROM project_backup_identity")
+            return Dictionary(identities.map { ($0.folderPath, $0) }) { first, _ in first }
+        }
+    }
+
     public func markVerified(id: Int64, at date: Date = Date()) async throws {
         try await pool.write { db in
             try db.execute(
