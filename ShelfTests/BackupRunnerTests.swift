@@ -180,3 +180,127 @@ struct BackupRunnerTests {
         #expect(runner.fractionComplete == nil)
     }
 }
+
+/// Writes to the one part of the database a rescan cannot rebuild (GitHub #63).
+@Suite("Ordered project writes")
+struct OrderedProjectWriteTests {
+    @MainActor
+    private func makeModel() async throws -> (AppModel, Int64, URL) {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ordered-writes-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let database = try ShelfDatabase(fileURL: folder.appendingPathComponent("library.db"))
+        let id = try await makeProject(database)
+        return (AppModel(database: database, indexer: RecordingIndexer()), id, folder)
+    }
+
+    /// `await`, never a `DispatchGroup`. Blocking the main actor to wait for work that itself
+    /// needs the main actor deadlocks — which it did, taking an unrelated suite's time limit with
+    /// it rather than failing here.
+    private func makeProject(
+        _ database: ShelfDatabase,
+        folderPath: String = "/tmp/Night Bus Home"
+    ) async throws -> Int64 {
+        try await database.write { db in
+            var project = ProjectRecord(folderPath: folderPath, displayName: "Night Bus Home")
+            try project.insert(db)
+            return project.id ?? 0
+        }
+    }
+
+    /// The exact shape of the bug: a click on the fourth star followed by one on the fifth. The
+    /// stored value has to be the **last** one, not whichever write happened to land second.
+    ///
+    /// **The first operation is deliberately slow.** Without that this test passes either way:
+    /// two equally quick main-actor tasks happen to run in the order they were created, so
+    /// removing the chaining changes nothing and the test proves nothing. Checked by doing
+    /// exactly that — it passed against an unordered implementation until the delay went in.
+    /// A slow first write is also the realistic case, since it is the one that has to open the
+    /// database.
+    @MainActor
+    @Test("Two ratings in quick succession store the last one")
+    func theLastRatingWins() async throws {
+        let (model, projectID, folder) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        model.enqueueWrite(projectID: projectID) {
+            try? await Task.sleep(for: .milliseconds(120))
+            await model.setRating(4, projectID: projectID)
+        }
+        model.enqueueWrite(projectID: projectID) {
+            await model.setRating(5, projectID: projectID)
+        }
+        await model.drainPendingWrites()
+        // Longer than the slow write's own delay. Without this the read can happen before that
+        // write lands, and an unordered implementation passes by finishing the measurement early
+        // rather than by being correct.
+        try? await Task.sleep(for: .milliseconds(300))
+
+        let stored = try await model.database.library.project(id: projectID)?.rating
+        // A failure here means the slow first write landed last and overwrote the second click.
+        #expect(stored == 5, "The second click must win; the stored rating is wrong")
+    }
+
+    /// Tags are not last-write-wins — add and remove are separate operations, so ordering them
+    /// matters for a different reason than it does for a rating.
+    @MainActor
+    @Test("A tag added then removed does not come back")
+    func addThenRemoveLeavesNoTag() async throws {
+        let (model, projectID, folder) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        model.enqueueWrite(projectID: projectID) {
+            // Slow, for the same reason as the rating test above: without it an unordered
+            // implementation passes by luck.
+            try? await Task.sleep(for: .milliseconds(120))
+            await model.addTag("uk garage", projectID: projectID)
+        }
+        model.enqueueWrite(projectID: projectID) {
+            await model.removeTag("uk garage", projectID: projectID)
+        }
+        await model.drainPendingWrites()
+        try? await Task.sleep(for: .milliseconds(300))
+
+        let tags = try await model.database.userData.tags(projectID: projectID)
+        #expect(tags.isEmpty, "Removing after adding must not race back to added")
+    }
+
+    /// Ten changes, to make an ordering mistake show rather than hide behind a lucky schedule.
+    @MainActor
+    @Test("A burst of changes ends on the final value")
+    func aBurstEndsOnTheFinalValue() async throws {
+        let (model, projectID, folder) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        for value in 1...5 {
+            model.enqueueWrite(projectID: projectID) {
+                await model.setRating(value, projectID: projectID)
+            }
+        }
+        for value in stride(from: 5, through: 1, by: -1) {
+            model.enqueueWrite(projectID: projectID) {
+                await model.setRating(value, projectID: projectID)
+            }
+        }
+        await model.drainPendingWrites()
+
+        let stored = try await model.database.library.project(id: projectID)?.rating
+        #expect(stored == 1, "Ten ordered writes should end on the last one")
+    }
+
+    /// Different projects must not wait on each other: the queue is per project, not global.
+    @MainActor
+    @Test("Writes to different projects do not serialise against each other")
+    func separateProjectsHaveSeparateQueues() async throws {
+        let (model, first, folder) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let second = try await makeProject(model.database, folderPath: "/tmp/Copper Ridge")
+
+        model.enqueueWrite(projectID: first) { await model.setRating(3, projectID: first) }
+        model.enqueueWrite(projectID: second) { await model.setRating(4, projectID: second) }
+        await model.drainPendingWrites()
+
+        #expect(try await model.database.library.project(id: first)?.rating == 3)
+        #expect(try await model.database.library.project(id: second)?.rating == 4)
+    }
+}

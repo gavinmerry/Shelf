@@ -47,7 +47,11 @@ struct LibraryDetailPanel: View {
                 Spacer(minLength: 0)
                 StarRating(rating: Binding(
                     get: { row.rating ?? 0 },
-                    set: { value in Task { await model.setRating(value == 0 ? nil : value, projectID: row.id) } }
+                    set: { value in
+                        model.enqueueWrite(projectID: row.id) {
+                            await model.setRating(value == 0 ? nil : value, projectID: row.id)
+                        }
+                    }
                 ))
             }
 
@@ -136,7 +140,7 @@ struct LibraryDetailPanel: View {
             ) {
                 ForEach(row.tags, id: \.self) { tag in
                     TagChip(tag, onRemove: {
-                        Task { await model.removeTag(tag, projectID: row.id) }
+                        model.enqueueWrite(projectID: row.id) { await model.removeTag(tag, projectID: row.id) }
                     })
                 }
             }
@@ -147,7 +151,7 @@ struct LibraryDetailPanel: View {
                         let value = newTag
                         newTag = ""
                         isAddingTag = false
-                        Task { await model.addTag(value, projectID: row.id) }
+                        model.enqueueWrite(projectID: row.id) { await model.addTag(value, projectID: row.id) }
                     }
             } else {
                 AddTagChip { isAddingTag = true }
