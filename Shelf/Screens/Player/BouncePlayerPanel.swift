@@ -141,6 +141,7 @@ struct BouncePlayerPanel: View {
                     progress: transport.progress,
                     duration: transport.duration,
                     style: .large,
+                    isPlaying: transport.isPlaying,
                     onScrub: scrub,
                     onOptionClick: canPin ? { fraction in
                         beginComposing(at: fraction * transport.duration)

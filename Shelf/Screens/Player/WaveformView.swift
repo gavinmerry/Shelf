@@ -59,6 +59,9 @@ struct WaveformView: View {
     var duration: TimeInterval = 0
     var style: WaveformStyle = .compact
     var isInteractive: Bool = true
+    /// Whether the transport is running, so the playhead can keep moving between position
+    /// samples instead of waiting for the next one (GitHub #4).
+    var isPlaying: Bool = false
     var onScrub: (WaveformScrubPhase, Double) -> Void = { _, _ in }
     /// Option-click, as a 0…1 fraction of the file. Note pins use it (DESIGN.md §7, GitHub #46).
     ///
@@ -68,11 +71,21 @@ struct WaveformView: View {
     var onOptionClick: ((Double) -> Void)?
 
     @State private var isDragging = false
+    /// When `progress` last changed, so the time since can be added to it. Nil until the first
+    /// sample arrives.
+    @State private var sampledAt: Date?
 
     var body: some View {
         GeometryReader { proxy in
-            Canvas(opaque: false, rendersAsynchronously: false) { context, size in
-                draw(&context, size: size)
+            // Redrawn with the display rather than with the position samples. `BouncePlayer`
+            // polls `engine.currentTime` at 30Hz, which neither divides into the refresh rate nor
+            // aligns with it, so motion driven straight off those samples beats against the
+            // display. `.animation` ticks once per frame and pauses itself when nothing is
+            // playing, so a parked transport costs nothing.
+            TimelineView(.animation(paused: !isPlaying || isDragging)) { timeline in
+                Canvas(opaque: false, rendersAsynchronously: false) { context, size in
+                    draw(&context, size: size, progress: shownProgress(at: timeline.date))
+                }
             }
             .contentShape(Rectangle())
             // Option-click first: a modified tap would otherwise be swallowed by the drag gesture,
@@ -90,10 +103,22 @@ struct WaveformView: View {
         .accessibilityElement()
         .accessibilityLabel("Waveform")
         .accessibilityValue(ShelfFormat.elapsed(progress * duration, of: duration))
+        // The anchor for extrapolation. Reset on every sample, so the estimate is only ever
+        // extended from the newest real position and can never drift away from it.
+        .onChange(of: progress) { _, _ in sampledAt = Date() }
+        .onChange(of: isPlaying) { _, _ in sampledAt = Date() }
         .accessibilityAdjustableAction(adjust)
     }
 
-    private func draw(_ context: inout GraphicsContext, size: CGSize) {
+    private func shownProgress(at date: Date) -> Double {
+        guard isPlaying, !isDragging, duration > 0, let sampledAt else { return progress }
+        return WaveformPlayhead.extrapolated(
+            from: progress,
+            duration: duration,
+            elapsed: date.timeIntervalSince(sampledAt))
+    }
+
+    private func draw(_ context: inout GraphicsContext, size: CGSize, progress: Double) {
         guard let envelope, !envelope.isEmpty, size.width > 0, size.height > 0 else { return }
 
         let slot = style.barWidth + style.barSpacing
@@ -102,8 +127,7 @@ struct WaveformView: View {
         let barWidth = max(1, stride - style.barSpacing)
         let midY = size.height / 2
 
-        var played = Path()
-        var unplayed = Path()
+        var bars = Path()
         for index in 0..<count {
             let start = Double(index) / Double(count)
             let end = Double(index + 1) / Double(count)
@@ -115,16 +139,23 @@ struct WaveformView: View {
                 width: barWidth,
                 height: height
             )
-            let bar = Path(roundedRect: rect, cornerRadius: style.barCornerRadius)
-            if (start + end) / 2 <= progress {
-                played.addPath(bar)
-            } else {
-                unplayed.addPath(bar)
-            }
+            bars.addPath(Path(roundedRect: rect, cornerRadius: style.barCornerRadius))
         }
 
-        context.fill(unplayed, with: .color(ShelfColor.waveformUnplayed))
-        context.fill(played, with: .color(ShelfColor.waveformPlayed))
+        // One path, drawn twice: unplayed underneath, played over it clipped to the playhead
+        // (GitHub #4). Sorting whole bars into two paths by their midpoint meant the colour split
+        // could only land on a bar boundary, so it moved in `barWidth + barSpacing` jumps — 4pt in
+        // the player bar — however often the position updated. Clipping puts the boundary at a
+        // real x, so the bar under the playhead is part one colour and part the other and the
+        // split is continuous.
+        context.fill(bars, with: .color(ShelfColor.waveformUnplayed))
+        if progress > 0 {
+            context.drawLayer { layer in
+                layer.clip(to: Path(CGRect(
+                    x: 0, y: 0, width: progress * size.width, height: size.height)))
+                layer.fill(bars, with: .color(ShelfColor.waveformPlayed))
+            }
+        }
 
         if style.showsPlayhead, progress > 0 {
             let x = min(size.width - 2, max(0, progress * size.width - 1))
@@ -177,6 +208,44 @@ struct WaveformView: View {
             ? min(1, progress + step)
             : max(0, progress - step)
         onScrub(.ended, target)
+    }
+}
+
+/// Where to draw the playhead between two position samples (GitHub #4).
+///
+/// `BouncePlayer` polls `engine.currentTime` 30 times a second. Drawn straight from those samples
+/// the playhead advances in 33ms hops that neither divide into nor align with the display refresh,
+/// which is what reads as stepping. Between samples the position is therefore estimated rather
+/// than held.
+///
+/// Its own type because it is arithmetic, and arithmetic inside a `Canvas` closure is arithmetic no
+/// test can reach.
+enum WaveformPlayhead {
+    /// `BouncePlayer.startPositionUpdates` polls every 33ms.
+    static let sampleInterval: TimeInterval = 1.0 / 30.0
+
+    /// How far past a sample the estimate may run before it stops and waits.
+    ///
+    /// Two samples' worth, so an ordinary late sample is covered and a stopped clock is not:
+    /// paused in the debugger, a stalled engine, a `BouncePlayer` that stopped polling without
+    /// clearing `isPlaying`, and the playhead creeps 66ms and parks rather than sliding away on
+    /// its own to the end of a file that is not playing.
+    static let maximumExtrapolation: TimeInterval = sampleInterval * 2
+
+    /// `sampled` carried forward by `elapsed` seconds of wall clock.
+    ///
+    /// Playback advances one second of audio per second of wall clock, so no rate is needed from
+    /// the engine. Clamped at both ends: never behind the sample it started from (a negative
+    /// `elapsed` from a clock adjustment must not drag the playhead backwards), never past the end
+    /// of the file, never further than `maximumExtrapolation`.
+    static func extrapolated(
+        from sampled: Double,
+        duration: TimeInterval,
+        elapsed: TimeInterval
+    ) -> Double {
+        guard duration > 0 else { return sampled }
+        let advance = min(max(0, elapsed), maximumExtrapolation)
+        return min(1, max(0, sampled) + advance / duration)
     }
 }
 

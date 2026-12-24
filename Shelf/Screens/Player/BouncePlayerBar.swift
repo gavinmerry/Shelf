@@ -88,6 +88,7 @@ struct PlayerBarView: View {
                 progress: transport.progress,
                 duration: transport.duration,
                 style: .compact,
+                isPlaying: transport.isPlaying,
                 onScrub: onScrub)
         }
     }
