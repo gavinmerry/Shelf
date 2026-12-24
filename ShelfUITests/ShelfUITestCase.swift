@@ -41,24 +41,41 @@ class ShelfUITestCase: XCTestCase {
 
     var window: XCUIElement { app.windows.firstMatch }
 
-    /// Shelf's Library is a 230pt sidebar, a table and a 400pt detail panel, with search and the
-    /// Phase 2 actions in the toolbar. Below roughly this width macOS collapses the toolbar into
-    /// an overflow menu and the detail panel is clipped, so anything anchored to them is
-    /// unreachable. A GitHub runner's screen is narrower than a laptop's, so skip rather than
-    /// fail: a skip reports honestly, where a silent pass would not.
+    /// Narrowed from "the full layout" to "the toolbar's trailing buttons" (GitHub #2).
     ///
-    /// That the layout degrades this way at narrow widths is a real gap, tracked separately —
-    /// the panel should collapse deliberately rather than be cut off.
-    func skipIfWindowTooNarrowForTheFullLayout(
-        _ required: CGFloat = 1_300,
+    /// The Library now collapses deliberately: below `LibraryLayout.fullLayoutMinimumWidth` the
+    /// detail panel comes off and returns on a **Show details** toggle, and search moves into the
+    /// filter bar where it is always visible. So the two search tests need no skip at all any
+    /// more, and the two panel tests reveal the panel instead of skipping — see
+    /// `revealDetailPanelIfNarrow()`.
+    ///
+    /// What is *not* fixed is the toolbar's trailing group: **Back up** still folds into macOS's
+    /// `»` overflow menu on a narrow window, and the reveal toggle this change adds makes that
+    /// group one item busier. Only the two tests that assert on that button still skip, and they
+    /// say so specifically rather than claiming the whole layout is unusable.
+    func skipIfToolbarButtonsAreInTheOverflowMenu(
+        _ required: CGFloat = 1_644,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
         let width = window.frame.width
         try XCTSkipIf(
             width < required,
-            "Window is \(Int(width))pt wide; the full layout needs about \(Int(required))pt",
+            "Window is \(Int(width))pt wide; the toolbar folds its trailing buttons into the "
+                + "overflow menu below about \(Int(required))pt",
             file: file, line: line)
+    }
+
+    /// Clicks **Show details** when the window is narrow enough to have hidden the detail panel.
+    ///
+    /// Safe to call on a wide window: the toggle only exists when the panel is collapsed, so this
+    /// is a no-op there. The panel *pushes* the table narrower rather than floating over it, so
+    /// revealing it does not put anything on top of the rows the interaction helpers click.
+    @MainActor
+    func revealDetailPanelIfNarrow() {
+        let toggle = app.buttons["Show details"]
+        guard toggle.exists else { return }
+        toggle.click()
     }
 
     /// A throwaway library folder holding a copy of the test fixture. Never point a UI test at

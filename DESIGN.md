@@ -110,6 +110,17 @@ A key Shelf has no use for in the current state is declined rather than swallowe
       still outstanding.
 - **Missing-samples banner:** at the top whenever any project has missing samples. It names the project, gives a count and one example file name, and says "Live will open the set with those clips silent." It has **Open in Live** and **See which clips** buttons and can be dismissed until the next scan.
 - **Detail panel** for the selected row: status, rating, path, Open in Live, Show in Finder, stats, bounces (with LUFS), set versions, plugins (missing ones in red), notes, tags, and an "Open project page →" link.
+- **Narrow windows collapse rather than clip** (GitHub #2). The full layout needs **1644pt** — the
+  nine table columns need 1012 of it before the 230pt sidebar and the 400pt panel — and the
+  breakpoint is derived from those same constants (`LibraryLayout`) so it cannot drift from them.
+  Below it the detail panel comes off the screen and returns on a **Show details** toolbar toggle,
+  **pushing the table narrower rather than floating over it**, and **search moves from the window
+  toolbar into the filter bar**, where it stays visible instead of folding into macOS's `»` overflow
+  menu. Widening the window puts the panel back, so the toggle never becomes a hidden mode. The
+  window opens at 1704pt for this reason; macOS shrinks that to fit a smaller screen, where the
+  collapsed arrangement is then what opens.
+  - Still outstanding: the toolbar's trailing **Back up** button folds into the overflow menu on a
+    narrow window, which this does not address.
 - **Player bar** at the bottom: play/pause, title and time, waveform (click to seek), live L/R level meter, integrated LUFS, true peak and stereo correlation.
   - The bar draws no playhead line: the accent/grey split between played and unplayed bars **is** the position, as in the mockup. It must therefore be continuous — clipped to a fractional x, not rounded to the nearest bar — and redrawn with the display rather than at the 30Hz position-polling rate, or it steps rather than glides (GitHub #4).
 

@@ -70,7 +70,7 @@ final class NavigationUITests: ShelfUITestCase {
     /// the library rather than about Phase 2 not existing yet (#48).
     func testTheToolbarBackUpButtonIsOffWithAnEmptyLibrary() throws {
         waitForLaunch()
-        try skipIfWindowTooNarrowForTheFullLayout()
+        try skipIfToolbarButtonsAreInTheOverflowMenu()
 
         let backUp = app.buttons["Back up"]
         XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should show Back up")
@@ -84,7 +84,7 @@ final class NavigationUITests: ShelfUITestCase {
     /// to be wired.
     func testTheToolbarBackUpButtonIsLiveOnceThereIsAProject() throws {
         try launchWithLibrary(projectNames: ["Night Bus Home"])
-        try skipIfWindowTooNarrowForTheFullLayout()
+        try skipIfToolbarButtonsAreInTheOverflowMenu()
 
         let backUp = app.buttons["Back up"]
         XCTAssertTrue(backUp.waitForExistence(timeout: 15), "The toolbar should show Back up")
@@ -96,7 +96,9 @@ final class NavigationUITests: ShelfUITestCase {
     func testTheProjectPageBackUpAndArchiveButtonsAreWired() throws {
         let project = "Night Bus Home"
         try launchWithLibrary(projectNames: [project])
-        try skipIfWindowTooNarrowForTheFullLayout()
+        // The panel is reached rather than skipped now: on a narrow window it is hidden behind
+        // Show details, and revealing it pushes the table rather than covering it (GitHub #2).
+        revealDetailPanelIfNarrow()
         selectRow(project)
         XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
         detailPanel.buttons["Open project page \(ShelfGlyph.arrowRight)"].click()
@@ -118,7 +120,9 @@ final class NavigationUITests: ShelfUITestCase {
     func testArchiveHandsTheProjectToTheArchiveScreen() throws {
         let project = "Night Bus Home"
         try launchWithLibrary(projectNames: [project])
-        try skipIfWindowTooNarrowForTheFullLayout()
+        // The panel is reached rather than skipped now: on a narrow window it is hidden behind
+        // Show details, and revealing it pushes the table rather than covering it (GitHub #2).
+        revealDetailPanelIfNarrow()
         selectRow(project)
         XCTAssertTrue(detailPanel.waitForExistence(timeout: 10))
         detailPanel.buttons["Open project page \(ShelfGlyph.arrowRight)"].click()

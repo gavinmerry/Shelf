@@ -27,13 +27,13 @@ struct LibraryTable: View {
                         ? "Play the newest bounce"
                         : "No bounce in this project yet")
             }
-            .width(44)
+            .width(LibraryLayout.Column.play)
 
             // Next to the play button, because it previews the bounce that button plays.
             TableColumn("BOUNCE") { row in
                 LibraryThumbnailCell(row: row, cache: thumbnails)
             }
-            .width(LibraryWaveformThumbnail.size.width + ShelfMetrics.Spacing.m)
+            .width(LibraryLayout.Column.bounce)
 
             TableColumn("PROJECT", sortUsing: KeyPathComparator(\LibraryRow.name)) { row in
                 VStack(alignment: .leading, spacing: ShelfMetrics.Spacing.xs) {
@@ -48,26 +48,26 @@ struct LibraryTable: View {
                 }
                 .padding(.vertical, ShelfMetrics.Spacing.s)
             }
-            .width(min: 180, ideal: 280)
+            .width(min: LibraryLayout.Column.projectMinimum, ideal: LibraryLayout.Column.projectIdeal)
 
             TableColumn("STATUS", sortUsing: KeyPathComparator(\LibraryRow.status.sortIndex)) { row in
                 StatusPill(row.shelfStatus)
             }
-            .width(110)
+            .width(LibraryLayout.Column.status)
 
             TableColumn("BPM", sortUsing: KeyPathComparator(\LibraryRow.tempo)) { row in
                 Text(row.bpmText)
                     .shelfFont(.mono(.body))
                     .foregroundStyle(row.tempo == nil ? ShelfColor.muted : ShelfColor.text)
             }
-            .width(70)
+            .width(LibraryLayout.Column.bpm)
 
             TableColumn("KEY", sortUsing: KeyPathComparator(\LibraryRow.keyName)) { row in
                 Text(row.keyText)
                     .shelfFont(.mono(.body))
                     .foregroundStyle(row.keyName == nil ? ShelfColor.muted : ShelfColor.text)
             }
-            .width(80)
+            .width(LibraryLayout.Column.key)
 
             TableColumn("LENGTH", sortUsing: KeyPathComparator(\LibraryRow.lengthSortKey)) { row in
                 Text(row.lengthText)
@@ -75,17 +75,17 @@ struct LibraryTable: View {
                     .foregroundStyle(row.isSessionIdea ? ShelfColor.muted : ShelfColor.text)
                     .lineLimit(1)
             }
-            .width(min: 150, ideal: 180)
+            .width(min: LibraryLayout.Column.lengthMinimum, ideal: LibraryLayout.Column.lengthIdeal)
 
             TableColumn("SAMPLES", sortUsing: KeyPathComparator(\LibraryRow.missingSampleCount)) { row in
                 HealthBadge(row.samplesHealth, style: .plain)
             }
-            .width(130)
+            .width(LibraryLayout.Column.samples)
 
             TableColumn("BACKUP") { row in
                 backupCell(row)
             }
-            .width(120)
+            .width(LibraryLayout.Column.backup)
         }
         .tableStyle(.inset)
         // One modifier for both of the row's ways in. `primaryAction` is SwiftUI's double-click

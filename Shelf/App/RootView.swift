@@ -72,6 +72,11 @@ struct RootView: View {
         // Lets the menu bar's Playback items reach this window's transport. A scene value rather
         // than a global: the player belongs to the window, and a second window would have its own.
         .focusedSceneValue(\.bouncePlayer, player)
+        // The full layout needs `LibraryLayout.fullLayoutMinimumWidth` — 1644pt, which is more than
+        // the 1320 Shelf used to open at, so its own designed layout never fitted the default
+        // window (GitHub #2). `minWidth` stays where it was: below the breakpoint the Library
+        // collapses deliberately now rather than being clipped, so a narrow window is a supported
+        // shape rather than a broken one.
         .frame(minWidth: 1000, minHeight: 640)
         .background(ShelfColor.background)
         .toolbar { toolbar }
@@ -145,6 +150,20 @@ struct RootView: View {
         }
     }
 
+    /// Only on the Library, and only when the window is too narrow for the panel to be on anyway.
+    /// On every other screen there is no panel for it to act on.
+    private var showsDetailPanelToggle: Bool {
+        model.selectedTab == .library && model.openProjectID == nil && model.libraryIsNarrow
+    }
+
+    /// The Library measures its own width, so the toolbar can only follow it there. Everywhere
+    /// else search stays where it has always been.
+    private var showsSearchInFilterBar: Bool {
+        model.selectedTab == .library
+            && model.openProjectID == nil
+            && LibraryLayout.movesSearchToFilterBar(contentWidth: model.libraryContentWidth)
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         @Bindable var model = model
@@ -161,15 +180,32 @@ struct RootView: View {
             ShelfNavBar(selection: $model.selectedTab)
         }
 
-        ToolbarItem(placement: .principal) {
-            ShelfSearchField(
-                text: $model.searchText,
-                prompt: "Search projects, plugins, samples, notes\(ShelfGlyph.ellipsis)",
-                focusRequests: model.searchFocusRequests)
-            .frame(minWidth: 240, idealWidth: 340, maxWidth: 420)
+        // Search leaves the toolbar on a narrow window and reappears in the filter bar, where it
+        // is always visible — rather than folding into macOS's `»` overflow menu, which is two
+        // clicks away from the control this screen uses most (GitHub #2).
+        if !showsSearchInFilterBar {
+            ToolbarItem(placement: .principal) {
+                ShelfSearchField(
+                    text: $model.searchText,
+                    prompt: "Search projects, plugins, samples, notes\(ShelfGlyph.ellipsis)",
+                    focusRequests: model.searchFocusRequests)
+                .frame(minWidth: 240, idealWidth: 340, maxWidth: 420)
+            }
         }
 
         ToolbarItemGroup(placement: .primaryAction) {
+            if showsDetailPanelToggle {
+                Button {
+                    model.showsDetailPanelWhenNarrow.toggle()
+                } label: {
+                    Label(
+                        model.showsDetailPanelWhenNarrow ? "Hide details" : "Show details",
+                        systemImage: "sidebar.right")
+                }
+                .help(model.showsDetailPanelWhenNarrow
+                    ? "Hide the project details and give the table the width back"
+                    : "Show the project details beside the table")
+            }
             IndexingFailuresButton()
             ScanToolbarStatus()
             Button {

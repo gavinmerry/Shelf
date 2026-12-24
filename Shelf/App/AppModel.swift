@@ -52,6 +52,28 @@ final class AppModel {
     /// table. Empty until the first reload, which the column shows as a dash rather than as
     /// "Never": not yet asked is not the same as never backed up.
     private(set) var backupFacts: [Int64: ProjectBackupFacts] = [:]
+
+    /// How wide the Library's content area is, measured by the screen itself (GitHub #2).
+    ///
+    /// On `AppModel` rather than in `LibraryScreen` because the *window toolbar* has to react to
+    /// it: search moves out of the toolbar and into the filter bar when the window is narrow, and
+    /// the toolbar is attached in `RootView`, outside any screen. Zero until the first layout pass.
+    private(set) var libraryContentWidth: CGFloat = 0
+
+    func setLibraryContentWidth(_ width: CGFloat) {
+        guard abs(libraryContentWidth - width) > 0.5 else { return }
+        libraryContentWidth = width
+    }
+
+    /// Whether the Library is too narrow for the sidebar, table and detail panel together.
+    var libraryIsNarrow: Bool {
+        LibraryLayout.collapsesDetailPanel(contentWidth: libraryContentWidth)
+    }
+
+    /// Set when the user asks for the detail panel on a narrow window. Reset by widening it, so
+    /// the toggle never lingers as a hidden mode once there is room for the panel anyway.
+    var showsDetailPanelWhenNarrow = false
+
     private(set) var statusCounts: [ProjectStatus: Int] = [:]
     private(set) var tags: [TagCount] = []
     private(set) var libraryFolders: [LibraryFolderRecord] = []
