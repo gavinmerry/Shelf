@@ -104,6 +104,7 @@ A key Shelf has no use for in the current state is declined rather than swallowe
 - **Missing-samples banner:** at the top whenever any project has missing samples. It names the project, gives a count and one example file name, and says "Live will open the set with those clips silent." It has **Open in Live** and **See which clips** buttons and can be dismissed until the next scan.
 - **Detail panel** for the selected row: status, rating, path, Open in Live, Show in Finder, stats, bounces (with LUFS), set versions, plugins (missing ones in red), notes, tags, and an "Open project page →" link.
 - **Player bar** at the bottom: play/pause, title and time, waveform (click to seek), live L/R level meter, integrated LUFS, true peak and stereo correlation.
+  - The bar draws no playhead line: the accent/grey split between played and unplayed bars **is** the position, as in the mockup. It must therefore be continuous — clipped to a fractional x, not rounded to the nearest bar — and redrawn with the display rather than at the 30Hz position-polling rate, or it steps rather than glides (GitHub #4).
 
 ### 3.2 Project page: `design/screens/02-project.png`
 - Breadcrumb, status, rating, tags, name, path, Live version, last saved.
