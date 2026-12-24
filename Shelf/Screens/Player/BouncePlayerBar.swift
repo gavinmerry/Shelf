@@ -12,6 +12,10 @@ struct PlayerBarView: View {
     let analysis: BounceAnalysisState
     var onPlayPause: () -> Void = {}
     var onScrub: (WaveformScrubPhase, Double) -> Void = { _, _ in }
+    /// The stretch being looped, if any (GitHub #9). Shown but not selectable here: looping is a
+    /// window-wide mode, so the window-wide bar has to show what it is looping — but a 44pt strip
+    /// is no place to drag a region out precisely, so selecting it belongs to the project page.
+    var loop: WaveformLoop?
 
     var body: some View {
         HStack(spacing: ShelfMetrics.Spacing.xl) {
@@ -89,7 +93,8 @@ struct PlayerBarView: View {
                 duration: transport.duration,
                 style: .compact,
                 isPlaying: transport.isPlaying,
-                onScrub: onScrub)
+                onScrub: onScrub,
+                loop: loop)
         }
     }
 
@@ -156,7 +161,11 @@ struct BouncePlayerBar: View {
             transport: PlayerTransport(player: player),
             analysis: store.state(for: url),
             onPlayPause: { player.togglePlayPause() },
-            onScrub: { phase, fraction in player.applyScrub(phase, fraction: fraction) }
+            onScrub: { phase, fraction in player.applyScrub(phase, fraction: fraction) },
+            // Against the loaded bounce's own length, which is the one this bar draws.
+            loop: player.loopRegion
+                .flatMap { $0.fractions(ofDuration: player.duration) }
+                .map { WaveformLoop(fractions: $0, isActive: player.isLooping) }
         )
         .task(id: url) {
             if let url { store.analyse(url) }
