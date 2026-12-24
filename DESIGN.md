@@ -113,7 +113,15 @@ A key Shelf has no use for in the current state is declined rather than swallowe
 - **Bounces:**
   - Tabs for each bounce, newest first.
   - Large waveform with numbered note pins at timestamps (the user adds them by clicking on the waveform).
-  - Play/pause.
+  - Play/pause, jump to start, skip ±10s, elapsed-of-total and time remaining.
+  - **Loop**, and **loop over a selection**: shift-drag the waveform to pick a stretch, which turns
+    looping on and draws the region over the bars. Selecting is deliberately only on the project
+    page's large waveform — the player bar shows the region but is too short to drag one out
+    accurately. The region is held in **seconds, not fractions**, so the same stretch stays the same
+    stretch when another bounce is selected under it, which is the point of it: comparing one
+    section of two mixes. A drag too short to be a loop leaves any existing region alone rather than
+    clearing it; Clear loop region does that, and leaves looping on so the whole bounce loops again
+    (GitHub #9).
   - Meter panel: integrated and short-term LUFS, true peak, loudness range, stereo correlation, and the difference from the A/B bounce.
   - **A/B with** another bounce, with **Match loudness** (gain-matches by integrated LUFS so the louder mix doesn't win by default).
 - **SoundCloud strip** for the selected bounce (see 8): status ("on SoundCloud · Private"), **Copy secret link**, **Open on SoundCloud**, **Upload…**.

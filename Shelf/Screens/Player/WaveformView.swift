@@ -8,6 +8,15 @@ enum WaveformScrubPhase: Equatable, Sendable {
     case ended
 }
 
+/// A loop region drawn over the waveform, as fractions of the file (GitHub #9).
+struct WaveformLoop: Equatable, Sendable {
+    var fractions: ClosedRange<Double>
+    /// False when a region is set but the loop toggle is off. Drawn faintly rather than hidden:
+    /// the region is remembered and comes back when loop is switched on, and a stripe that vanished
+    /// would look like the selection was thrown away.
+    var isActive: Bool
+}
+
 /// The two sizes the mockup draws: the 44pt strip in the player bar and the 120pt panel on the
 /// project page.
 struct WaveformStyle: Equatable, Sendable {
@@ -69,8 +78,18 @@ struct WaveformView: View {
     /// takes the modifier. The default does nothing, so every other waveform in the app — the
     /// player bar, the Library row thumbnails — is unaffected.
     var onOptionClick: ((Double) -> Void)?
+    /// The region to loop, when there is one (GitHub #9).
+    var loop: WaveformLoop?
+    /// Shift-drag, as the two ends of the drag in fractions of the file, in the order dragged.
+    ///
+    /// Shift because the two unmodified gestures are taken: a plain drag scrubs and option-click
+    /// pins a note. It is also what a timeline in a DAW does, so it is the one people will try.
+    var onSelectLoop: ((Double, Double) -> Void)?
 
     @State private var isDragging = false
+    /// The region being dragged out right now, so it can be seen growing. Fractions in drag order,
+    /// which may be backwards; `LoopRegion` is what sorts them out.
+    @State private var pendingLoop: ClosedRange<Double>?
     /// When `progress` last changed, so the time since can be added to it. Nil until the first
     /// sample arrives.
     @State private var sampledAt: Date?
@@ -84,7 +103,11 @@ struct WaveformView: View {
             // playing, so a parked transport costs nothing.
             TimelineView(.animation(paused: !isPlaying || isDragging)) { timeline in
                 Canvas(opaque: false, rendersAsynchronously: false) { context, size in
-                    draw(&context, size: size, progress: shownProgress(at: timeline.date))
+                    draw(
+                        &context,
+                        size: size,
+                        progress: shownProgress(at: timeline.date),
+                        loop: shownLoop)
                 }
             }
             .contentShape(Rectangle())
@@ -94,6 +117,11 @@ struct WaveformView: View {
             .gesture(
                 optionClickGesture(width: proxy.size.width),
                 including: isInteractive && onOptionClick != nil ? .all : .none)
+            // Before the plain drag, which takes anything: a modified drag reaching that one first
+            // would scrub instead of selecting.
+            .gesture(
+                loopSelectGesture(width: proxy.size.width),
+                including: isInteractive && onSelectLoop != nil ? .all : .none)
             .gesture(scrubGesture(width: proxy.size.width), including: isInteractive ? .all : .none)
         }
         .frame(height: style.height)
@@ -118,7 +146,18 @@ struct WaveformView: View {
             elapsed: date.timeIntervalSince(sampledAt))
     }
 
-    private func draw(_ context: inout GraphicsContext, size: CGSize, progress: Double) {
+    /// The drag in progress wins over the stored region, so the stripe follows the pointer.
+    private var shownLoop: WaveformLoop? {
+        if let pendingLoop { return WaveformLoop(fractions: pendingLoop, isActive: true) }
+        return loop
+    }
+
+    private func draw(
+        _ context: inout GraphicsContext,
+        size: CGSize,
+        progress: Double,
+        loop: WaveformLoop?
+    ) {
         guard let envelope, !envelope.isEmpty, size.width > 0, size.height > 0 else { return }
 
         let slot = style.barWidth + style.barSpacing
@@ -126,6 +165,10 @@ struct WaveformView: View {
         let stride = (size.width + style.barSpacing) / Double(count)
         let barWidth = max(1, stride - style.barSpacing)
         let midY = size.height / 2
+
+        // Behind the bars rather than over them: a wash on top would mute the peaks, and the
+        // region is context for the waveform, not a thing in front of it.
+        if let loop { fill(loop, in: &context, size: size) }
 
         var bars = Path()
         for index in 0..<count {
@@ -164,6 +207,50 @@ struct WaveformView: View {
                 with: .color(ShelfColor.waveformPlayhead)
             )
         }
+    }
+
+    /// A tinted span with brighter edges, so a region reads as a region even when it is narrow
+    /// enough that the tint alone would be a hairline.
+    ///
+    /// Derived from the accent rather than given a palette entry of its own: the mockup draws no
+    /// loop region, so there is no colour to copy, and an opacity of the accent cannot drift out of
+    /// step with a repaint of the theme.
+    private func fill(_ loop: WaveformLoop, in context: inout GraphicsContext, size: CGSize) {
+        let x = loop.fractions.lowerBound * size.width
+        let width = max(1, (loop.fractions.upperBound - loop.fractions.lowerBound) * size.width)
+        let span = CGRect(x: x, y: 0, width: width, height: size.height)
+        let strength = loop.isActive ? 1.0 : 0.4
+
+        context.fill(
+            Path(span),
+            with: .color(ShelfColor.accent.opacity(0.12 * strength)))
+        for edge in [x, x + width] {
+            context.fill(
+                Path(CGRect(x: min(size.width - 1, max(0, edge - 0.5)), y: 0, width: 1, height: size.height)),
+                with: .color(ShelfColor.accent.opacity(0.55 * strength)))
+        }
+    }
+
+    /// Shift-drag selects a region to loop. `minimumDistance` is 2 rather than 0 so a shift-click
+    /// that does not move is not reported as a zero-length drag at all.
+    private func loopSelectGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 2)
+            .modifiers(.shift)
+            .onChanged { value in pendingLoop = span(of: value, width: width) }
+            .onEnded { value in
+                let span = span(of: value, width: width)
+                pendingLoop = nil
+                onSelectLoop?(span.lowerBound, span.upperBound)
+            }
+    }
+
+    /// A drag's two ends as a range, in order. Sorted here rather than anywhere downstream because
+    /// `ClosedRange` traps on `lower > upper`, and dragging right to left is as ordinary as the
+    /// other way round.
+    private func span(of value: DragGesture.Value, width: CGFloat) -> ClosedRange<Double> {
+        let from = fraction(at: value.startLocation.x, width: width)
+        let to = fraction(at: value.location.x, width: width)
+        return min(from, to)...max(from, to)
     }
 
     /// Option-click, reported as a fraction. `SpatialTapGesture` carries the location a plain
