@@ -20,6 +20,12 @@ enum AudioOutputSelection: Hashable, Sendable {
         if case let .device(uid) = self { return uid }
         return nil
     }
+
+    /// What a stored `outputDeviceUID` means. No stored UID is "same as system", which is also what
+    /// an unset preference reads as, so the two cannot drift apart (GitHub #70).
+    init(storedUID: String?) {
+        self = storedUID.map { AudioOutputSelection.device(uid: $0) } ?? .systemDefault
+    }
 }
 
 enum AudioOutputDeviceError: Error, LocalizedError {

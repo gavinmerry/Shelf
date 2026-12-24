@@ -12,7 +12,9 @@ struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
 
     @State private var section: SettingsSection? = .libraryFolders
-    @State private var settings = SettingsModel()
+    /// Owned by the window, not by this screen: a preference that steers playback has to outlive
+    /// the screen that sets it (GitHub #70).
+    @Environment(SettingsModel.self) private var settings
 
     var body: some View {
         HStack(spacing: 0) {
@@ -23,7 +25,6 @@ struct SettingsScreen: View {
         .frame(maxWidth: ShelfMetrics.Width.settingsColumn)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ShelfColor.background)
-        .task { await settings.load(from: model.database) }
     }
 
     @ViewBuilder
@@ -76,11 +77,17 @@ struct SettingsScreen: View {
 
 private struct SettingsPreviewHost: View {
     @State private var model = SettingsPreviewHost.makeModel()
+    /// The window owns this in the real app (`RootView`), so the preview has to stand in for the
+    /// window and load it.
+    @State private var settings = SettingsModel()
 
     var body: some View {
         Group {
             if let model {
-                SettingsScreen().environment(model)
+                SettingsScreen()
+                    .environment(model)
+                    .environment(settings)
+                    .task { await settings.load(from: model.database) }
             } else {
                 Text("Could not open a preview database.")
             }
