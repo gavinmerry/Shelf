@@ -49,6 +49,22 @@ jobs:
       # No CODE_SIGNING_ALLOWED=NO here: a macOS UI-test runner must be signed, and is killed
       # before it can connect without it. Ad-hoc signing needs no Apple account. Every UI test
       # drives a throwaway database, never a real library.
+      #
+      # Retried once, and only here (GitHub #72). These tests race the thing they drive — focus
+      # arriving, a write landing before a relaunch — and the runner is slow enough that the waits
+      # built for it are not always long enough. Two consecutive runs failed on two *different*
+      # tests while every unit suite passed, which left `main` red on code that was fine. A red
+      # main that means nothing is worse than no CI: it trains everyone to merge through failures
+      # and hides the next real break.
+      #
+      # `-retry-tests-on-failure` reruns only what failed, not the suite, so a flake costs seconds
+      # rather than another seventeen minutes. `-test-repetition-relaunch-enabled YES` gives the
+      # retry a fresh app process — a UI test retried in the same process inherits whatever state
+      # broke it, which would make the retry worthless. Both attempts are in the log, so a test
+      # that only passes on the second is still visible as flaky rather than silently green.
+      #
+      # Deliberately *not* on the unit suites. Those are stable, and retrying logic tests would
+      # hide the real nondeterminism this project has already been bitten by twice.
       - name: UI tests
         run: |
           xcodebuild \
@@ -58,6 +74,9 @@ jobs:
             -destination 'platform=macOS' \
             -derivedDataPath build/DerivedData \
             -only-testing:ShelfUITests \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            -test-repetition-relaunch-enabled YES \
             test
 
       - name: Fail if the project file changed

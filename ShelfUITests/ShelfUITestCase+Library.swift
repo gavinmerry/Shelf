@@ -213,6 +213,21 @@ extension ShelfUITestCase {
     /// One click is not always enough: on a loaded machine the panel can still be settling, and
     /// the fifth star is a small target at the right-hand end of a short control. Retrying
     /// against the real condition is deterministic, where a longer sleep only hides the race.
+    /// Clicks the fifth star and waits until the control says so.
+    ///
+    /// **Never clicks a control that already reads five** (GitHub #72). The fifth star is a
+    /// toggle — `rating = (rating == value) ? 0 : value` — so clicking it again *clears* the
+    /// rating. The previous version clicked first and checked after, with a half-second sleep
+    /// between tries, which made it a coin toss under load:
+    ///
+    /// 1. Click. The rating will become five, but the app has not applied it yet, so the value
+    ///    still reads "Not rated".
+    /// 2. Sleep, then click again — and *this* one toggles it back to nothing.
+    /// 3. Read the value, which by now shows the five from step 1, and return satisfied.
+    /// 4. Step 2's write lands. The project ends up unrated.
+    ///
+    /// Which is why `PersistenceUITests.testARatingSurvivesARelaunch` failed on `main` with
+    /// "Not rated" — not a lost write, a test that un-rated the project on its way out.
     func rateFiveStars(file: StaticString = #filePath, line: UInt = #line) {
         let stars = ratingControl
         XCTAssertTrue(
@@ -221,13 +236,27 @@ extension ShelfUITestCase {
 
         let deadline = Date().addingTimeInterval(30)
         repeat {
+            if isRatedFive(stars) { return }
             stars.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
-            if stars.value as? String == "5 out of 5" { return }
-            Thread.sleep(forTimeInterval: 0.5)
+            // Wait for *this* click to be answered before considering another one. The write goes
+            // through `AppModel.enqueueWrite`, so it is not instant, and a retry issued before the
+            // first click lands is the toggle described above.
+            let settle = Date().addingTimeInterval(5)
+            while Date() < settle {
+                if isRatedFive(stars) { return }
+                usleep(100_000)
+            }
         } while Date() < deadline
 
         XCTFail(
-            "Clicking the fifth star never rated the project five", file: file, line: line)
+            "Clicking the fifth star never rated the project five; it reads "
+                + "\(String(describing: stars.value))",
+            file: file,
+            line: line)
+    }
+
+    private func isRatedFive(_ stars: XCUIElement) -> Bool {
+        (stars.value as? String) == "5 out of 5"
     }
 
     /// Clicks the row and waits until it is actually the selected one.

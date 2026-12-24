@@ -89,18 +89,28 @@ final class KeyboardShortcutUITests: ShelfUITestCase {
         return search.exists ? search : text
     }
 
+    /// Focus arrives through a counter on `AppModel` and a SwiftUI render pass, so it is not
+    /// instant. Ten seconds was not always enough on the CI runner: two sibling tests doing the
+    /// identical thing came out one pass, one timeout in the same run (GitHub #72). Thirty is the
+    /// same number the rest of this suite waits for an element with, and a test that is going to
+    /// pass still takes well under a second — the deadline only costs anything on a failure.
     @MainActor
     private func waitForKeyboardFocus(
         _ element: XCUIElement,
+        timeout: TimeInterval = 30,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if element.value(forKey: "hasKeyboardFocus") as? Bool == true { return }
             usleep(100_000)
         } while Date() < deadline
-        XCTFail("\(element) never took keyboard focus", file: file, line: line)
+        XCTFail(
+            "\(element) never took keyboard focus within \(Int(timeout))s. "
+                + "Its value was \(String(describing: element.value)).",
+            file: file,
+            line: line)
     }
 
     /// Escape clears the search rather than closing anything, while there is a search to clear.
