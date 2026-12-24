@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import ShelfCore
 
 struct PlaybackFailure: Identifiable, Sendable, Equatable {
     let id = UUID()
@@ -43,7 +44,37 @@ final class BouncePlayer {
     /// Start again from the top when the bounce plays out. A window-wide mode rather than a
     /// per-bounce one: comparing the same eight bars of two mixes means leaving it on while
     /// switching between them.
-    var isLooping = false
+    var isLooping = false {
+        didSet {
+            guard oldValue != isLooping else { return }
+            // Turning loop off mid-region has to let the rest of the bounce play, and turning it
+            // on has to take effect without waiting for the current pass to finish.
+            applyLoopRegion()
+        }
+    }
+
+    /// The stretch of the bounce looping stays inside, or nil to loop the whole thing
+    /// (GitHub #9). Window-wide for the same reason `isLooping` is, and held in seconds so the
+    /// same eight bars stay the same eight bars when another bounce is selected under it.
+    ///
+    /// Only in effect while `isLooping`: a region on its own silently truncating playback would be
+    /// a surprise, and the toggle is where people will look for the switch.
+    private(set) var loopRegion: LoopRegion?
+
+    /// The end playback is actually scheduled to stop at, in seconds, or nil for the end of the
+    /// file.
+    ///
+    /// Not the same question as `loopRegion`: that is what was asked for, this is what is in
+    /// force, and they differ whenever looping is switched off with a region still selected. Also
+    /// the only way from outside to see that the region reached the engine at all — the rest of
+    /// this type's loop state would look identical if it never did.
+    /// Deliberately read from the *scheduled* segment rather than from the requested stop frame.
+    /// A request the engine never rescheduled against is a loop end that reads as applied and is
+    /// not, which is the whole failure this exists to make visible.
+    var effectiveLoopEnd: TimeInterval? {
+        guard sampleRate > 0, engine.stopFrame != nil else { return nil }
+        return Double(engine.segmentEnd) / sampleRate
+    }
 
     private(set) var isScrubbing = false
     private(set) var lastFailure: PlaybackFailure?
@@ -116,10 +147,18 @@ final class BouncePlayer {
         levels = .silent
         lastFailure = nil
         applyOutputSelection()
+        // The region is seconds; the engine wants frames, and the frame number depends on this
+        // file's sample rate. Re-derived here so a region set against a 48k bounce does not loop
+        // somewhere else in a 44.1k one.
+        applyLoopRegion()
     }
 
     func unload() {
         stopPositionUpdates()
+        // The region belonged to a bounce that is no longer loaded. `isLooping` is a mode and
+        // survives; a stretch of seconds with no file under it is not something to keep.
+        loopRegion = nil
+        engine.setStopTime(nil)
         engine.unload()
         currentBounce = nil
         loadedAnalysis = nil
@@ -135,6 +174,13 @@ final class BouncePlayer {
 
     func play() {
         guard hasBounce else { return }
+        // Pressing play parked outside the loop — at the end of the file, or before a region
+        // selected further on — plays the region rather than nothing. Scrubbing out of a region
+        // and pressing play is the way to get here; selecting one already reschedules.
+        if isLooping, let loopRegion {
+            let resume = loopRegion.resumePoint(from: position)
+            if resume != position { seek(to: resume) }
+        }
         do {
             try engine.play()
         } catch {
@@ -172,6 +218,46 @@ final class BouncePlayer {
         isPlaying = engine.isPlaying
         position = engine.currentTime
         if isPlaying { startPositionUpdates() } else { stopPositionUpdates() }
+    }
+
+    // MARK: - Looping
+
+    /// Sets the region to loop, and turns looping on — selecting a stretch of a bounce is asking
+    /// for it to be looped, and a selection that did nothing until a second click would read as
+    /// broken.
+    ///
+    /// Takes the two ends of a drag in either order; `LoopRegion` is what decides whether they
+    /// amount to a loop at all. A drag too short to be one leaves any existing region alone rather
+    /// than clearing it, so a mis-click while a loop is set does not lose the loop.
+    func setLoopRegion(from: TimeInterval, to: TimeInterval) {
+        guard let region = LoopRegion(from: from, to: to, duration: duration) else { return }
+        loopRegion = region
+        // One or the other, never both: `isLooping` applies the region from its own `didSet`, and
+        // doing it twice means two seeks and two volume fades for one drag.
+        if isLooping { applyLoopRegion() } else { isLooping = true }
+    }
+
+    func clearLoopRegion() {
+        guard loopRegion != nil else { return }
+        loopRegion = nil
+        applyLoopRegion()
+    }
+
+    /// Pushes the region's end to the engine and moves the playhead inside it.
+    ///
+    /// Reschedules when the engine is running, because the segment it is already playing was
+    /// scheduled against the old end and would otherwise run to that one. A seek to where the
+    /// playhead already is does exactly that, with the same click-free fade as any other seek.
+    private func applyLoopRegion() {
+        let effective = isLooping ? loopRegion : nil
+        engine.setStopTime(effective?.end)
+
+        guard hasBounce else { return }
+        // Unconditionally, including when nothing is playing and the playhead is already inside
+        // the region. The engine may be holding a segment scheduled against the *previous* end —
+        // play, pause, then select a region around where you stopped, and resuming would run to
+        // the end of the file with the loop end silently ignored. A seek is what reschedules.
+        seek(to: effective?.resumePoint(from: position) ?? position)
     }
 
     // MARK: - Scrubbing
@@ -235,10 +321,13 @@ final class BouncePlayer {
     private func handlePlaybackFinished() {
         isPlaying = false
         stopPositionUpdates()
-        position = duration
+        // The engine's own idea of where it stopped, which is the end of the loop region when
+        // there is one and the end of the file when there is not. Assigning `duration` here sent
+        // the playhead to the end of the waveform every time a region played out.
+        position = engine.currentTime
         levels = .silent
         guard isLooping, hasBounce else { return }
-        seek(to: 0)
+        seek(to: loopRegion?.start ?? 0)
         play()
     }
 

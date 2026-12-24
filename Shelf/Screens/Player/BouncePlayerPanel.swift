@@ -145,7 +145,9 @@ struct BouncePlayerPanel: View {
                     onScrub: scrub,
                     onOptionClick: canPin ? { fraction in
                         beginComposing(at: fraction * transport.duration)
-                    } : nil)
+                    } : nil,
+                    loop: waveformLoop,
+                    onSelectLoop: selectLoop)
                     // The markers sit over the waveform rather than being drawn by it: a Canvas
                     // stroke cannot be hovered, clicked or reached by keyboard, and these are
                     // controls.
@@ -175,8 +177,22 @@ struct BouncePlayerPanel: View {
             TransportButton(
                 symbol: "goforward.10",
                 title: "Forward \(Int(Self.skipSeconds)) seconds") { skip(by: Self.skipSeconds) }
-            TransportButton(symbol: "repeat", title: "Loop", isOn: player.isLooping) {
+            TransportButton(
+                symbol: player.loopRegion == nil ? "repeat" : "repeat.1",
+                title: loopTitle,
+                isOn: player.isLooping
+            ) {
                 player.isLooping.toggle()
+            }
+            .help(loopHelp)
+            if player.loopRegion != nil {
+                // Only while there is one to clear. Shift-dragging a new region replaces the old,
+                // so this is the only way back to looping the whole bounce without switching the
+                // mode off, and a shift-click too short to be a region deliberately leaves the
+                // existing one alone rather than clearing it by accident.
+                TransportButton(symbol: "xmark", title: "Clear loop region") {
+                    player.clearLoopRegion()
+                }
             }
             if canPin {
                 // The discoverable half of the gesture (DESIGN.md §7): a visible button, reachable
@@ -252,6 +268,41 @@ struct BouncePlayerPanel: View {
         .frame(maxWidth: .infinity)
         .frame(height: WaveformStyle.large.height)
         .shelfSurface(.sunken)
+    }
+
+    // MARK: - Looping
+
+    /// Drawn against the bounce on screen, which is not always the one loaded: the region is held
+    /// in seconds, so over a different bounce it covers a different fraction — and over one that
+    /// ends before it starts, none at all.
+    private var waveformLoop: WaveformLoop? {
+        guard let region = player.loopRegion,
+              let fractions = region.fractions(ofDuration: transport.duration)
+        else { return nil }
+        return WaveformLoop(fractions: fractions, isActive: player.isLooping)
+    }
+
+    private var loopTitle: String {
+        player.loopRegion == nil ? "Loop" : "Loop the selection"
+    }
+
+    private var loopHelp: String {
+        player.loopRegion == nil
+            ? "Play this bounce on repeat. Shift-drag the waveform to loop one stretch of it."
+            : "Loop the selected stretch. Shift-drag to select another, or clear it to loop the whole bounce."
+    }
+
+    /// The selected bounce has to be the loaded one before a region in seconds means anything:
+    /// the fractions are of *this* waveform, and the duration they are multiplied by must be the
+    /// same file's.
+    private func selectLoop(_ from: Double, _ to: Double) {
+        guard let selection else { return }
+        if player.currentBounce != selection {
+            player.load(selection, analysis: store.analyzed(selection)?.analysis)
+        }
+        let duration = player.duration
+        guard duration > 0 else { return }
+        player.setLoopRegion(from: from * duration, to: to * duration)
     }
 
     // MARK: - Note pins

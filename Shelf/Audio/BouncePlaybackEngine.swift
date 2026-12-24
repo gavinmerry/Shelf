@@ -22,6 +22,12 @@ final class BouncePlaybackEngine {
 
     /// Absolute frame the currently scheduled segment starts at.
     private var segmentStart: AVAudioFramePosition = 0
+    /// Absolute frame it ends at — the end of the file unless a loop end is set.
+    ///
+    /// Readable so a test can see where the schedule *actually* stopped. Every other way of
+    /// checking a loop end took effect means playing a bounce and watching the clock, which is a
+    /// timing test; this is the number the segment was scheduled with.
+    private(set) var segmentEnd: AVAudioFramePosition = 0
     /// Frames into that segment, frozen while paused.
     private var pausedOffset: AVAudioFramePosition = 0
     private var needsSchedule = true
@@ -30,7 +36,36 @@ final class BouncePlaybackEngine {
     private var hasPinnedDevice = false
     private var tapInstalled = false
 
-    /// Called on the main actor when the bounce plays through to its end.
+    /// Where playback stops, when that is not the end of the file (GitHub #9).
+    ///
+    /// Only the *end*: looping back to a start is the caller's business, because that is the same
+    /// seek-and-play the user performs by hand and there is no reason for the engine to learn a
+    /// second way of doing it. Changing this does not disturb an already-scheduled segment — seek
+    /// to reschedule, which `BouncePlayer` does.
+    private(set) var stopFrame: AVAudioFramePosition? {
+        didSet {
+            guard oldValue != stopFrame else { return }
+            // A segment that has already finished must not be treated as still valid for the new
+            // end, which may be further on than the old one.
+            if needsSchedule { segmentEnd = resolvedStopFrame }
+        }
+    }
+
+    /// Sets `stopFrame` from a time, or clears it.
+    ///
+    /// In seconds because the sample rate lives here: a caller converting for itself would be
+    /// reading `properties` to duplicate `seek(toTime:)`, and would get a 48k bounce's frame
+    /// numbers wrong the first time it was handed a 44.1k one.
+    func setStopTime(_ seconds: TimeInterval?) {
+        let rate = properties?.sampleRate ?? 0
+        guard let seconds, rate > 0 else {
+            stopFrame = nil
+            return
+        }
+        stopFrame = AVAudioFramePosition((seconds * rate).rounded())
+    }
+
+    /// Called on the main actor when the bounce plays through to `stopFrame`, or to its end.
     var onPlaybackFinished: (@MainActor () -> Void)?
 
     init(meter: PlaybackMeter) {
@@ -81,6 +116,10 @@ final class BouncePlaybackEngine {
         file = newFile
         properties = newProperties
         segmentStart = 0
+        // Against the new file's length. A stop frame set for the previous bounce is a frame
+        // number at the previous bounce's sample rate; `BouncePlayer` re-derives it from seconds
+        // after this returns, and nothing is scheduled until then.
+        segmentEnd = resolvedStopFrame
         pausedOffset = 0
         needsSchedule = true
         isPlaying = false
@@ -100,6 +139,7 @@ final class BouncePlaybackEngine {
         file = nil
         properties = nil
         segmentStart = 0
+        segmentEnd = 0
         pausedOffset = 0
         needsSchedule = true
         isPlaying = false
@@ -111,8 +151,10 @@ final class BouncePlaybackEngine {
         guard file != nil, totalFrames > 0 else { return }
         guard !isPlaying else { return }
         if needsSchedule {
-            // Restart from the top once the bounce has played out.
-            let from = currentFrame >= totalFrames ? 0 : currentFrame
+            // Restart from the top once the bounce has played out. `segmentEnd` rather than
+            // `totalFrames` so a loop end counts too: parked exactly on it, there is nothing left
+            // to schedule and play would otherwise do nothing at all.
+            let from = currentFrame >= segmentEnd ? 0 : currentFrame
             schedule(from: from)
         }
         guard !needsSchedule else { return }
@@ -137,6 +179,7 @@ final class BouncePlaybackEngine {
         player.stop()
         isPlaying = false
         segmentStart = 0
+        segmentEnd = resolvedStopFrame
         pausedOffset = 0
         needsSchedule = true
         player.volume = 1
@@ -222,6 +265,13 @@ final class BouncePlaybackEngine {
 
     // MARK: - Internals
 
+    /// `stopFrame` clamped into the file, defaulting to its end.
+    private var resolvedStopFrame: AVAudioFramePosition {
+        let total = totalFrames
+        guard let stopFrame else { return total }
+        return min(max(0, stopFrame), total)
+    }
+
     private func startEngineIfNeeded() throws {
         guard !engine.isRunning else { return }
         engine.prepare()
@@ -231,11 +281,17 @@ final class BouncePlaybackEngine {
     private func schedule(from frame: AVAudioFramePosition) {
         guard let file else { return }
         let total = totalFrames
+        let end = resolvedStopFrame
         let start = min(max(0, frame), total)
         segmentStart = start
         pausedOffset = 0
 
-        let remaining = total - start
+        let remaining = end - start
+        // Derived from the count the segment is scheduled with, never assigned alongside it. The
+        // two are the same fact — where playback stops — and holding them separately let them
+        // disagree: a segment could be scheduled to the end of the file while `segmentEnd` said
+        // otherwise, which is a loop end that reads as applied and is not.
+        segmentEnd = start + max(0, remaining)
         guard remaining > 0 else {
             needsSchedule = true
             return
@@ -260,7 +316,10 @@ final class BouncePlaybackEngine {
         scheduleGeneration &+= 1
         player.stop()
         isPlaying = false
-        segmentStart = totalFrames
+        // The segment's end, which is the file's end only when no loop end is set. Parking at
+        // `totalFrames` would have the playhead jump to the end of the waveform every time a
+        // loop region played out.
+        segmentStart = segmentEnd
         pausedOffset = 0
         needsSchedule = true
         meter.setCapturing(false)
