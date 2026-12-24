@@ -7,9 +7,15 @@ import SwiftUI
 /// label is gone: the table's own column headers do the sorting.
 struct LibraryFilterBar: View {
     @Environment(AppModel.self) private var model
+    /// Only read when the window is narrow enough for Back up to live here. Optional because the
+    /// previews have no runner behind them, and a filter bar that trapped in a preview would be
+    /// unpreviewable for the sake of a button that is not even shown at preview widths.
+    @Environment(BackupRunner.self) private var runner: BackupRunner?
 
-    private var showsSearch: Bool {
-        LibraryLayout.movesSearchToFilterBar(contentWidth: model.libraryContentWidth)
+    /// True when the window is too narrow for the toolbar to hold the Library's own items, so
+    /// they live here instead (GitHub #2, #78).
+    private var carriesToolbarItems: Bool {
+        LibraryLayout.movesToolbarItemsToFilterBar(contentWidth: model.libraryContentWidth)
     }
 
     var body: some View {
@@ -29,7 +35,7 @@ struct LibraryFilterBar: View {
             // Search lands here when the window is too narrow for the toolbar to hold it, rather
             // than folding into macOS's `»` overflow menu (GitHub #2). Same binding and same focus
             // counter, so `/` and Edit ▸ Find reach it in either position.
-            if showsSearch {
+            if carriesToolbarItems {
                 ShelfSearchField(
                     text: $model.searchText,
                     prompt: "Search projects\(ShelfGlyph.ellipsis)",
@@ -37,6 +43,10 @@ struct LibraryFilterBar: View {
                     height: ShelfMetrics.Height.chip,
                     focusRequests: model.searchFocusRequests)
                 .frame(minWidth: 180, idealWidth: 240, maxWidth: 300)
+            }
+
+            if carriesToolbarItems {
+                ScanToolbarStatus()
             }
 
             Button {
@@ -49,6 +59,12 @@ struct LibraryFilterBar: View {
             .help(model.canScan
                 ? "Look for new and changed sets"
                 : "Add a library folder before scanning")
+
+            // After Rescan, so the row reads scan-then-back-up, and secondary rather than
+            // primary: beside the filter chips a filled accent button would shout.
+            if carriesToolbarItems, let runner {
+                BackUpButton(model: model, backups: runner, isProminent: false)
+            }
         }
         .padding(.horizontal, ShelfMetrics.Padding.screen)
         .padding(.vertical, ShelfMetrics.Spacing.xl)

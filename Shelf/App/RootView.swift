@@ -157,11 +157,12 @@ struct RootView: View {
     }
 
     /// The Library measures its own width, so the toolbar can only follow it there. Everywhere
-    /// else search stays where it has always been.
-    private var showsSearchInFilterBar: Bool {
+    /// else these stay where they have always been — and there is no filter bar on those screens
+    /// to move them to.
+    private var movesToolbarItemsToFilterBar: Bool {
         model.selectedTab == .library
             && model.openProjectID == nil
-            && LibraryLayout.movesSearchToFilterBar(contentWidth: model.libraryContentWidth)
+            && LibraryLayout.movesToolbarItemsToFilterBar(contentWidth: model.libraryContentWidth)
     }
 
     @ToolbarContentBuilder
@@ -183,7 +184,7 @@ struct RootView: View {
         // Search leaves the toolbar on a narrow window and reappears in the filter bar, where it
         // is always visible — rather than folding into macOS's `»` overflow menu, which is two
         // clicks away from the control this screen uses most (GitHub #2).
-        if !showsSearchInFilterBar {
+        if !movesToolbarItemsToFilterBar {
             ToolbarItem(placement: .principal) {
                 ShelfSearchField(
                     text: $model.searchText,
@@ -207,24 +208,15 @@ struct RootView: View {
                     : "Show the project details beside the table")
             }
             IndexingFailuresButton()
-            ScanToolbarStatus()
-            Button {
-                backups.backUpEveryProject()
-            } label: {
-                // "Back up N changed" once the facts are in, as the mockup draws it (DESIGN.md
-                // §3.1, GitHub #59). Plain "Back up" until then, and when nothing has changed:
-                // the button still works — a manual run is deliberately unfiltered — so offering
-                // "Back up 0 changed" would read as a disabled button that is not.
-                Label(
-                    model.changedProjectCount.map { $0 > 0 ? "Back up \($0) changed" : "Back up" }
-                        ?? "Back up",
-                    systemImage: "externaldrive.badge.timemachine")
+            // The scan status and Back up move into the filter bar on a narrow window, for the
+            // same reason search does: this group is what macOS folds into its `»` overflow menu
+            // first, and Back up is an action rather than something to go hunting for (GitHub
+            // #78). `IndexingFailuresButton` stays — it is only ever present when there is
+            // something wrong, and a `»` is an acceptable place for a rare warning.
+            if !movesToolbarItemsToFilterBar {
+                ScanToolbarStatus()
+                BackUpButton(model: model, backups: backups)
             }
-            .buttonStyle(.shelf(.primary))
-            .disabled(backups.isRunning || !backups.isReady || model.projects.isEmpty)
-            .help(model.projects.isEmpty
-                ? "There are no projects to back up yet"
-                : "Copy every project to each destination set to take backups")
         }
     }
 }

@@ -41,29 +41,20 @@ class ShelfUITestCase: XCTestCase {
 
     var window: XCUIElement { app.windows.firstMatch }
 
-    /// Narrowed from "the full layout" to "the toolbar's trailing buttons" (GitHub #2).
+    /// **Back up**, wherever it currently lives.
     ///
-    /// The Library now collapses deliberately: below `LibraryLayout.fullLayoutMinimumWidth` the
-    /// detail panel comes off and returns on a **Show details** toggle, and search moves into the
-    /// filter bar where it is always visible. So the two search tests need no skip at all any
-    /// more, and the two panel tests reveal the panel instead of skipping — see
-    /// `revealDetailPanelIfNarrow()`.
-    ///
-    /// What is *not* fixed is the toolbar's trailing group: **Back up** still folds into macOS's
-    /// `»` overflow menu on a narrow window, and the reveal toggle this change adds makes that
-    /// group one item busier. Only the two tests that assert on that button still skip, and they
-    /// say so specifically rather than claiming the whole layout is unusable.
-    func skipIfToolbarButtonsAreInTheOverflowMenu(
-        _ required: CGFloat = 1_644,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        let width = window.frame.width
-        try XCTSkipIf(
-            width < required,
-            "Window is \(Int(width))pt wide; the toolbar folds its trailing buttons into the "
-                + "overflow menu below about \(Int(required))pt",
-            file: file, line: line)
+    /// On a wide window it is a toolbar item; on a narrow one it moves into the Library's filter
+    /// bar rather than folding into the `»` overflow menu (GitHub #78), so there is no longer a
+    /// width at which it is unreachable and nothing here has to skip. Matched by prefix because
+    /// the label carries a count once the backup facts are read — "Back up 3 changed" is the same
+    /// button as "Back up" (GitHub #59).
+    @MainActor
+    func backUpButton() -> XCUIElement {
+        let exact = app.buttons["Back up"]
+        if exact.exists { return exact }
+        let counted = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Back up")).firstMatch
+        return counted.exists ? counted : exact
     }
 
     /// Clicks **Show details** when the window is narrow enough to have hidden the detail panel.

@@ -119,8 +119,10 @@ A key Shelf has no use for in the current state is declined rather than swallowe
   menu. Widening the window puts the panel back, so the toggle never becomes a hidden mode. The
   window opens at 1704pt for this reason; macOS shrinks that to fit a smaller screen, where the
   collapsed arrangement is then what opens.
-  - Still outstanding: the toolbar's trailing **Back up** button folds into the overflow menu on a
-    narrow window, which this does not address.
+    The **scan status** and **Back up** move down with it (GitHub #78): that trailing toolbar group
+    is what macOS folds into `»` first, and Back up is an action rather than something to go hunting
+    for. `IndexingFailuresButton` stays in the toolbar — it only appears when something is wrong, and
+    `»` is an acceptable home for a rare warning.
 - **Player bar** at the bottom: play/pause, title and time, waveform (click to seek), live L/R level meter, integrated LUFS, true peak and stereo correlation.
   - The bar draws no playhead line: the accent/grey split between played and unplayed bars **is** the position, as in the mockup. It must therefore be continuous — clipped to a fractional x, not rounded to the nearest bar — and redrawn with the display rather than at the 30Hz position-polling rate, or it steps rather than glides (GitHub #4).
 
