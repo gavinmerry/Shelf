@@ -94,15 +94,13 @@ final class BackupRunner {
     func backUpEveryProject() {
         start { [weak self] in
             guard let self, let database else { return [] }
-            let summaries = try await database.library.projectSummaries()
-            let facts = summaries.compactMap { summary -> ProjectBackupFacts? in
-                guard let id = summary.project.id else { return nil }
-                return ProjectBackupFacts(
-                    projectID: id,
-                    folderPath: summary.project.folderPath,
-                    displayName: summary.project.displayName,
-                    isArchived: summary.project.archived)
-            }
+            // The real facts now, not a minimal stand-in (GitHub #59). A manual run is
+            // deliberately unfiltered, so dates were not needed for *this* trigger — but assembling
+            // them here is what lets the automatic ones, which do filter, ask the same question of
+            // the same answer. It also picks up `status == .archived`, which the stand-in missed:
+            // it checked only the `archived` flag, so a project the user had filed as Archived was
+            // still visited.
+            let facts = try await ProjectBackupFactsReader(database: database).facts()
             // Asked rather than filtered here, so "which projects does a run cover" has one
             // answer shared with the automatic triggers.
             return BackupSchedule.projects(needingBackupFrom: facts, for: .manual)

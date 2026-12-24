@@ -101,6 +101,13 @@ A key Shelf has no use for in the current state is declined rather than swallowe
 - **Table columns:** play button (latest bounce), Project (name + "v4 · 27 tracks · 9 plugins"), Status, BPM, Key, Length, Samples, Backup.
   - Samples shows "All found", "3 missing" (red), or "In archive zip" for archived projects.
   - Backup shows a time, "Changed since backup" (amber), "Never" (red), "Ready to archive" (blue), or "On NAS + cloud".
+    - The first three are what `ProjectBackupFactsReader` answers (GitHub #59): the newest content
+      change the scan recorded, against the last time a destination was confirmed to hold the
+      project. One read for the whole library, because this is drawn per row. A project whose facts
+      have not been read yet shows a dash, **not** "Never" — the two look alike and mean opposite
+      things. "On NAS + cloud" needs per-destination state the facts do not carry, and "Ready to
+      archive" is a judgement about a finished project rather than about its backups; both are
+      still outstanding.
 - **Missing-samples banner:** at the top whenever any project has missing samples. It names the project, gives a count and one example file name, and says "Live will open the set with those clips silent." It has **Open in Live** and **See which clips** buttons and can be dismissed until the next scan.
 - **Detail panel** for the selected row: status, rating, path, Open in Live, Show in Finder, stats, bounces (with LUFS), set versions, plugins (missing ones in red), notes, tags, and an "Open project page →" link.
 - **Player bar** at the bottom: play/pause, title and time, waveform (click to seek), live L/R level meter, integrated LUFS, true peak and stereo correlation.

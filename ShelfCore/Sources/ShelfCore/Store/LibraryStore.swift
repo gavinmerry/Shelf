@@ -502,6 +502,38 @@ public struct LibraryStore: Sendable {
         }
     }
 
+    /// The newest modification time the scan recorded for anything in each project folder — the
+    /// content half of `ProjectBackupFacts` (DESIGN.md §3.1, GitHub #59).
+    ///
+    /// Two grouped maxima rather than a walk of the folders, because the Library draws this for
+    /// every row and may not stat 200 projects to render a table. Projects with no sets and no
+    /// bounces are simply absent, which `ProjectBackupFacts` reads as "nothing known" rather than
+    /// as "unchanged".
+    ///
+    /// **`Backup/` sets are included**, deliberately. A snapshot covers that folder
+    /// (`SnapshotFileLister.Options.includesLiveBackupFolder`), so a change in it is a change the
+    /// backup would carry — filtering `is_backup` here would have the column say "backed up" about
+    /// bytes that are not.
+    public func latestContentChanges() async throws -> [Int64: Date] {
+        try await pool.read { db in
+            var newest: [Int64: Double] = [:]
+            for table in ["set_file", "bounce"] {
+                // The table names are literals from the array above, never caller input.
+                let rows = try Row.fetchAll(
+                    db,
+                    sql: "SELECT project_id, MAX(mtime) AS newest FROM \(table) GROUP BY project_id")
+                for row in rows {
+                    guard let id = Int64.fromDatabaseValue(row["project_id"]),
+                          let mtime = Double.fromDatabaseValue(row["newest"]),
+                          mtime > 0
+                    else { continue }
+                    if mtime > (newest[id] ?? 0) { newest[id] = mtime }
+                }
+            }
+            return newest.mapValues { Date(timeIntervalSince1970: $0) }
+        }
+    }
+
     static func likePrefix(_ value: String) -> String {
         value
             .replacingOccurrences(of: "\\", with: "\\\\")
