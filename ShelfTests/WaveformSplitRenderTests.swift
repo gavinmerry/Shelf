@@ -37,8 +37,49 @@ struct WaveformSplitRenderTests {
 
     /// 21 renders spanning one bar, starting from the middle of the file.
     private func sweepAcrossOneBar() throws -> [Data] {
+        try warmUp()
         let oneBar = 1.0 / Double(barCount)
         return try (0...20).map { try render(progress: 0.5 + oneBar * Double($0) / 20) }
+    }
+
+    /// One render, discarded.
+    ///
+    /// The *first* rasterisation in a test process is not reliably identical to the ones after it
+    /// — whatever `ImageRenderer` and `Canvas` set up on first use, resolving the palette included,
+    /// happens inside it. On its own this suite never noticed, because some other test here always
+    /// absorbed the warm-up; in the full suite, where ordering varies, the determinism check was
+    /// sometimes the first renderer call in the process and its two renders straddled it. That cost
+    /// one red run in eight (GitHub #76).
+    ///
+    /// These tests are about differences *between playhead positions*, so the first frame after
+    /// launch is not the subject and discarding it loses nothing.
+    private func warmUp() throws {
+        _ = try render(progress: 0.5)
+    }
+
+    /// Whether two renders differ *meaningfully*.
+    ///
+    /// Not `!=`. The smallest difference these tests must detect is the clip edge moving one device
+    /// pixel, which recolours a whole column: 88 pixels of a 400×88 image, about 0.25% of the
+    /// bytes. A threshold an order of magnitude below that catches every real movement while a
+    /// handful of stray antialiasing bytes — which byte equality would call a difference — does
+    /// not fail the control.
+    private func differ(_ a: Data, _ b: Data) -> Bool {
+        guard a.count == b.count, !a.isEmpty else { return true }
+        let differing = zip(a, b).reduce(into: 0) { count, pair in
+            if pair.0 != pair.1 { count += 1 }
+        }
+        return Double(differing) / Double(a.count) > 0.0005
+    }
+
+    /// Renders grouped by `differ`, so "how many distinct pictures" uses the same tolerance as
+    /// "are these two the same". `Set<Data>` would not: it is byte equality by another name.
+    private func distinctCount(_ renders: [Data]) -> Int {
+        var representatives: [Data] = []
+        for render in renders where !representatives.contains(where: { !differ($0, render) }) {
+            representatives.append(render)
+        }
+        return representatives.count
     }
 
     private func render(progress: Double) throws -> Data {
@@ -75,7 +116,9 @@ struct WaveformSplitRenderTests {
     /// padding, anything nondeterministic — would make the tests below pass for the wrong reason.
     @Test("The same position renders the same picture")
     func renderingIsDeterministic() throws {
-        #expect(try render(progress: 0.5) == render(progress: 0.5))
+        try warmUp()
+
+        #expect(try !differ(render(progress: 0.5), render(progress: 0.5)))
     }
 
     /// The bug itself, stated as a count.
@@ -89,7 +132,7 @@ struct WaveformSplitRenderTests {
     /// *gap* between bars, where there is no ink to recolour and no change is possible.
     @Test("A bar's width of travel gives more than two pictures")
     func splitMovesWithinABar() throws {
-        let distinct = Set(try sweepAcrossOneBar()).count
+        let distinct = distinctCount(try sweepAcrossOneBar())
 
         #expect(
             distinct > 2,
@@ -101,7 +144,7 @@ struct WaveformSplitRenderTests {
     @Test("The split keeps moving, it does not snap once")
     func splitIsContinuousAcrossABar() throws {
         let renders = try sweepAcrossOneBar()
-        let changes = zip(renders, renders.dropFirst()).filter { $0 != $1 }.count
+        let changes = zip(renders, renders.dropFirst()).filter { differ($0, $1) }.count
 
         #expect(changes > 2, "\(changes) change(s) across one bar means the split still snaps")
     }
@@ -111,17 +154,18 @@ struct WaveformSplitRenderTests {
     /// the file is played at every position. Needs no colour constant.
     @Test("The played region grows from the left")
     func playedRegionGrowsFromTheLeft() throws {
+        try warmUp()
         let quarter = try render(progress: 0.25)
         let threeQuarters = try render(progress: 0.75)
 
-        #expect(quarter != threeQuarters)
+        #expect(differ(quarter, threeQuarters))
         let bytesPerRow = Int(width * 2) * 4
         // The vertical middle, where every bar has ink, and the first eighth of that row, which is
         // played at both positions.
         let row = Int(WaveformStyle.compact.height) * bytesPerRow
         let leftEdge = row..<(row + bytesPerRow / 8)
         #expect(
-            quarter[leftEdge] == threeQuarters[leftEdge],
+            !differ(Data(quarter[leftEdge]), Data(threeQuarters[leftEdge])),
             "The start of the file is played at both positions, so it should look the same")
     }
 }

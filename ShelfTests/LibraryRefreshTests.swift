@@ -301,6 +301,7 @@ struct LibraryWatcherBurstTests {
     /// folder — and one of them is already gone by the time anything looks. All of it has to
     /// collapse into a single re-stat of the project.
     @Test("One export causes exactly one refresh")
+    @MainActor
     func anExportBurstCausesOneRefresh() async throws {
         let root = try RefreshTestSupport.makeTempRoot("watcher")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -324,7 +325,19 @@ struct LibraryWatcherBurstTests {
             watcher.ingest(RefreshTestSupport.change(path, in: canonicalRoot))
         }
 
-        // Well past the 50 ms debounce, so a second refresh would have landed by now.
+        // Waited for rather than slept past (GitHub #76). The flush is a `Task { @MainActor }`
+        // that sleeps for the debounce, so under a loaded suite it lands whenever the main actor
+        // next frees up — which is not inside any fixed 600ms. That is what made this test, and
+        // `matchesThroughTheTmpSymlink`, fail together about one run in four while passing alone.
+        // `eventually`'s condition is nonisolated, so the read hops back: the watcher and its
+        // callbacks are `@MainActor`, and polling from anywhere else would be reading `recorder`
+        // while the main actor writes it.
+        #expect(await RefreshTestSupport.eventually {
+            await MainActor.run { recorder.projectBatches.count == 1 }
+        })
+
+        // *Then* wait, because the claim is "exactly one": the absence of a second refresh can
+        // only be established by giving one time to arrive. Many debounces' worth.
         try await Task.sleep(for: .milliseconds(600))
 
         #expect(recorder.projectBatches == [[canonicalProject]])
@@ -335,6 +348,7 @@ struct LibraryWatcherBurstTests {
     /// `/private` back off, so the stored folder would never match an FSEvents path
     /// (DESIGN.md 4.1).
     @Test("A project folder under /tmp still matches its event path")
+    @MainActor
     func matchesThroughTheTmpSymlink() async throws {
         let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
             .appendingPathComponent("shelf-tmp-\(UUID().uuidString)", isDirectory: true)
@@ -352,9 +366,13 @@ struct LibraryWatcherBurstTests {
         let eventPath = "/private\(project.path)/Glasshouse 2.wav"
         #expect(project.resolvingSymlinksInPath().path != "/private\(project.path)")
         watcher.ingest(RefreshTestSupport.change(eventPath, in: "/private/tmp"))
-        try await Task.sleep(for: .milliseconds(400))
 
-        #expect(recorder.projectBatches == [["/private\(project.path)"]])
+        // Waited for, not slept past — see `anExportBurstCausesOneRefresh` (GitHub #76).
+        #expect(
+            await RefreshTestSupport.eventually {
+                await MainActor.run { recorder.projectBatches == [["/private\(project.path)"]] }
+            },
+            "The batch should arrive with /private intact; last saw \(recorder.projectBatches)")
         #expect(recorder.fullRescans == 0)
     }
 }
