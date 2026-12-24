@@ -249,12 +249,26 @@ struct DestinationProberTests {
     /// — so the probe reported `timedOut` for a folder that was local, present and writable all
     /// along. CI showed 278 seconds against a 60-second timeout before this was fixed.
     ///
-    /// **Deliberately small and short.** Flooding the shared pool starves every other suite
-    /// running in parallel, which is the very problem being fixed, so the window is kept to about
-    /// two seconds: long enough to outlast a one-second probe timeout, short enough to be a blip.
+    /// **The flood has to exhaust the pool, and it has to clear.** It did the first and not the
+    /// second: 64 items each sleeping two seconds from whenever GCD got round to starting them took
+    /// 195 seconds to drain on a CI runner and tripped this test's own one-minute limit on `main`.
+    /// The probe was fine throughout — it runs on a dedicated thread — but nothing else in the
+    /// process could get a global-queue thread until the flood cleared, including whatever the
+    /// `await` below needed to resume on.
+    ///
+    /// The width stays at 64, because that is GCD's own limit for the global queue and **anything
+    /// less does not reproduce the bug**: measured against the pre-fix implementation, 64 items
+    /// fails it and four-per-core passes it, so trimming the width would have quietly turned this
+    /// into a test of nothing. What changed is that the items now share one wall-clock deadline
+    /// instead of each sleeping its own two seconds.
+    ///
     /// Against the old implementation the deadline could not fire until the flood cleared and was
-    /// overdue by then, so this fails; against a dedicated thread and an independent timer it
-    /// answers immediately.
+    /// overdue by then, so this fails there; against a dedicated thread and an independent timer it
+    /// answers immediately — 0.03 seconds locally.
+    /// GCD's own ceiling for the global concurrent queue. Enough to exhaust it, and measured to be
+    /// the point at which the pre-fix implementation actually fails.
+    private static let floodWidth = 64
+
     @Test("A probe still answers while the utility pool is saturated", .timeLimit(.minutes(1)))
     func aSaturatedUtilityPoolDoesNotFakeATimeout() async throws {
         let folder = try makeFolder()
@@ -263,8 +277,19 @@ struct DestinationProberTests {
         // Self-releasing rather than semaphore-gated: against the old implementation the probe
         // never returns, so a `defer`-ed signal would never run and this would deadlock instead
         // of failing.
-        for _ in 0..<64 {
-            DispatchQueue.global(qos: .utility).async { Thread.sleep(forTimeInterval: 2) }
+        //
+        // Every item exits at the *same wall-clock instant* rather than sleeping its own two
+        // seconds. That is the difference between a blip and a denial of service: GCD adds threads
+        // to an over-committed global queue slowly, a few per second, so 64 items that each sleep
+        // two seconds from whenever they happen to start take minutes to drain on a small machine
+        // — and until they do, nothing else in the process can have a global-queue thread either.
+        // With a shared deadline the late starters find it already passed and exit at once, so the
+        // flood is over in about 1.5 seconds on any machine.
+        let floodEnds = Date().addingTimeInterval(1.5)
+        for _ in 0..<Self.floodWidth {
+            DispatchQueue.global(qos: .utility).async {
+                while Date() < floodEnds { Thread.sleep(forTimeInterval: 0.02) }
+            }
         }
 
         let probe = await DestinationProber(timeout: 1).probe(path: folder.path, now: now)
